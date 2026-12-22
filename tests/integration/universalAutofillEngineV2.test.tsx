@@ -668,16 +668,32 @@ describe('Universal Autofill Engine V2 — Comprehensive Integration Suite', () 
       step2.removeAttribute('hidden');
       step2.classList.remove('hidden');
 
-      // Wait for debounced observer invocation
-      await new Promise((r) => setTimeout(r, 120));
-
-      expect(observerCallback).toHaveBeenCalled();
+      await vi.waitFor(() => expect(observerCallback).toHaveBeenCalled(), { timeout: 1500 });
       const detectedIds = detectedElements.map((el) => el.id);
       expect(detectedIds).toContain('step2_subject');
       expect(detectedIds).toContain('step2_board');
 
       DynamicDomObserver.stopObserving();
       expect(DynamicDomObserver.isObserving()).toBe(false);
+    });
+
+    it('keeps successive form updates and skips fields hidden before delivery', async () => {
+      const form = document.createElement('form');
+      document.body.appendChild(form);
+      const results: string[][] = [];
+      DynamicDomObserver.startObserving(inputs => results.push(inputs.map(input => input.id)), 40, form);
+      try {
+        form.innerHTML = '<input id="result"><div><input id="private"></div>';
+        await Promise.resolve();
+        form.querySelector('div')!.style.display = 'none';
+        form.insertAdjacentHTML('beforeend', '<input id="gpa">');
+        await vi.waitFor(() => expect(results).toEqual([['result', 'gpa']]), { timeout: 1500 });
+        form.querySelector('div')!.style.display = '';
+        await vi.waitFor(() => expect(results[1]).toEqual(['private']), { timeout: 1500 });
+      } finally {
+        DynamicDomObserver.stopObserving();
+        form.remove();
+      }
     });
 
     it('does not report inputs added in hidden state via childList until they become visible via attribute mutation', async () => {

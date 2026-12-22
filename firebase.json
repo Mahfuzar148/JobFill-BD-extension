@@ -1,0 +1,14 @@
+{
+  "firestore": { "rules": "firestore.rules" },
+  "hosting": {
+    "site": "jobfill-bd-auth-cad47",
+    "public": "firebase-auth-dist",
+    "headers": [{
+      "source": "**",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    }]
+  }
+}

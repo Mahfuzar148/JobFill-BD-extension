@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookmarkRepository } from '../../jobs/database/bookmark-repository';
 import {
   Calendar as CalendarIcon,
   Plus,
@@ -61,13 +62,15 @@ export const CareerCalendarPage: React.FC<CareerCalendarPageProps> = ({ profile,
   const [formOpen, setFormOpen] = useState(false);
 
   const loadCalendar = useCallback(async () => {
-    const [custom, jobs, apps, docs] = await Promise.all([
+    const [custom, jobs, apps, docs, bookmarks] = await Promise.all([
       CalendarRepository.getAll().catch(() => []),
       JobRepository.getAllJobs().catch(() => []),
       ApplicationRepository.getAll().catch(() => []),
       getDocumentMetadataByProfile(profile.id).catch(() => []),
+      BookmarkRepository.getBookmarkedJobIds().catch(() => new Set<string>()),
     ]);
-    setEvents(buildUnifiedCalendarEvents(custom, jobs, apps, docs));
+    const tracked = new Set(apps.map(app => app.jobId));
+    setEvents(buildUnifiedCalendarEvents(custom, jobs.filter(job => bookmarks.has(job.id) && !tracked.has(job.id)), apps, docs));
   }, [profile.id]);
 
   useEffect(() => {
@@ -85,7 +88,8 @@ export const CareerCalendarPage: React.FC<CareerCalendarPageProps> = ({ profile,
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const saved = await CalendarRepository.save({
+      await CalendarRepository.save({
+        profileId: profile.id,
         id: editingId || undefined,
         title,
         date,
@@ -95,12 +99,7 @@ export const CareerCalendarPage: React.FC<CareerCalendarPageProps> = ({ profile,
         verifiedDate,
         notes,
       });
-      if (typeof chrome !== 'undefined' && chrome.alarms?.create && saved.date >= getDhakaTodayDateString()) {
-        const triggerMs = new Date(`${saved.date}T${saved.time || '09:00'}:00+06:00`).getTime() - 24 * 3600_000;
-        if (triggerMs > Date.now()) {
-          chrome.alarms.create(`cal_rem_${saved.id}`, { when: triggerMs });
-        }
-      }
+      // The shared reminder alarm reads the current event time on each tick.
       setFormOpen(false);
       setEditingId(null);
       setTitle('');

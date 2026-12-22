@@ -753,8 +753,8 @@ export function detectConflicts(
     // Check 2: Article claims application is closed, but parsed deadline is still in future
     if (notice.deadlineText) {
       const parsedDl = parseDeadlineDate(notice.deadlineText);
-      const isPast = parsedDl.timestamp !== null && parsedDl.timestamp < now;
-      if (!isPast && /আবেদন\s*শেষ|closed|expired/i.test(articleMeta.title)) {
+      const isFuture = parsedDl.timestamp !== null && parsedDl.timestamp > now;
+      if (isFuture && /আবেদন\s*শেষ|closed|expired/i.test(articleMeta.title)) {
         const report: BdGovtJobConflictReport = {
           noticeIndex: i + 1,
           noticeTitle: notice.jobTitle,

@@ -1,6 +1,7 @@
 // JobFill BD - Dashboard Statistics Cards, Partial Warning Actions & Filter Integration Tests
 
 import React, { act } from 'react';
+import { getActiveProfile } from '../../src/services/storage';
 import { createRoot, Root } from 'react-dom/client';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AppProvider } from '../../src/dashboard/context/AppContext';
@@ -219,6 +220,8 @@ describe('JobFill BD - Interactive Dashboard Statistics & Warning Actions Suite'
       invalidJob,
     ]);
 
+    // Seed the same candidate the dashboard will use, before saving candidate-scoped data.
+    await getActiveProfile();
     await BookmarkRepository.addBookmark(bankClosingSoon.id);
     await BookmarkRepository.addBookmark(govClosingSoon.id);
     await ApplicationRepository.setStatus(bankClosingSoon, 'Ready to Apply');

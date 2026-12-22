@@ -19,13 +19,16 @@ import {
   saveManualReadiness,
 } from '../../readiness/readiness-checker';
 import { verifyJobUrl } from '../../jobs/services/source-verifier';
+import { profileIssues } from '../../readiness/profile-check';
 
 interface ApplicationReadinessPageProps {
+  initialJobId?: string | null;
   profile: UserProfile;
   onNavigateTab: (tab: any) => void;
 }
 
 export const ApplicationReadinessPage: React.FC<ApplicationReadinessPageProps> = ({
+  initialJobId,
   profile,
   onNavigateTab,
 }) => {
@@ -33,9 +36,11 @@ export const ApplicationReadinessPage: React.FC<ApplicationReadinessPageProps> =
   const bn = language === 'bn';
 
   const [jobs, setJobs] = useState<NormalizedJobCircular[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string>('general');
+  const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId || 'general');
+  const scope = JSON.stringify([profile.id, selectedJobId, profile.updatedAt]);
+  const issues = profileIssues(profile, bn);
   const [docs, setDocs] = useState<DocumentMetadata[]>([]);
-  const [manual, setManual] = useState<ManualReadinessState>(() => loadManualReadiness('general'));
+  const [manual, setManual] = useState<ManualReadinessState>(() => loadManualReadiness(scope));
 
   useEffect(() => {
     JobRepository.getAllJobs()
@@ -47,8 +52,8 @@ export const ApplicationReadinessPage: React.FC<ApplicationReadinessPageProps> =
   }, [profile.id]);
 
   useEffect(() => {
-    setManual(loadManualReadiness(selectedJobId));
-  }, [selectedJobId]);
+    setManual(loadManualReadiness(scope));
+  }, [scope]);
 
   const selectedJob = useMemo(
     () => (selectedJobId === 'general' ? null : jobs.find((j) => j.id === selectedJobId) || null),
@@ -63,7 +68,7 @@ export const ApplicationReadinessPage: React.FC<ApplicationReadinessPageProps> =
   const toggleManualField = (field: keyof ManualReadinessState) => {
     const next = { ...manual, [field]: !manual[field] };
     setManual(next);
-    saveManualReadiness(selectedJobId, next);
+    saveManualReadiness(scope, next);
   };
 
   return (
@@ -93,6 +98,12 @@ export const ApplicationReadinessPage: React.FC<ApplicationReadinessPageProps> =
           <strong>Applicant Safety Control:</strong> JobFill BD never submits applications automatically and never accepts legal declarations or quota selections without your explicit review.
         </span>
       </div>
+
+      {issues.length > 0 && <section className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <h2 className="font-bold">{bn ? 'ফর্ম পূরণের আগে সংশোধন করুন' : 'Review before filling'}</h2>
+        {issues.map(item => <button key={item.message} type="button" className="block text-left underline"
+          onClick={() => onNavigateTab(item.page)}>{item.message} ↗</button>)}
+      </section>}
 
       {/* Scope Selector */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">

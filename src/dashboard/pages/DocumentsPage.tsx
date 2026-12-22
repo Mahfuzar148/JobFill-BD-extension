@@ -937,7 +937,7 @@ export const DocumentsPage: React.FC<DocumentsPageProps> = ({ profile, onChangeP
             </p>
           </div>
           <span className="text-[10px] font-mono text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
-            Local Only • Encrypted
+            Encrypted
           </span>
         </div>
 

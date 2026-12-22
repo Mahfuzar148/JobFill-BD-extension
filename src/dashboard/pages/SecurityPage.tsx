@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { firebaseBackupEnabled } from '../../cloud/firebase-config';
 import {
   Shield,
   Lock,
@@ -53,9 +54,25 @@ import {
   deleteAllPrivateCloudData,
 } from '../../cloud/encrypted-sync-service';
 
+const FirebaseBackupPanel = firebaseBackupEnabled ? React.lazy(() => import('../components/FirebaseBackupPanel')) : null;
+
+export function CloudBackupSection(props: {
+  onDataReset: () => void | Promise<void>;
+  hasUnsavedChanges?: boolean;
+  onViewProfile?: (message?: string) => void;
+}) {
+  if (!FirebaseBackupPanel) return null;
+  return (
+    <React.Suspense fallback={<p role="status" className="text-xs text-slate-600">Loading cloud backup…</p>}>
+      <FirebaseBackupPanel {...props} />
+    </React.Suspense>
+  );
+}
+
 interface SecurityPageProps {
   showToast: (msg: string) => void;
   onDataReset: () => void;
+  hasUnsavedChanges?: boolean;
   onLockVault?: () => void;
   onProtectionChanged?: (isProtectedNow: boolean) => void;
 }
@@ -70,6 +87,7 @@ function formatStorageBytes(bytes: number | null): string {
 export const SecurityPage: React.FC<SecurityPageProps> = ({
   showToast,
   onDataReset,
+  hasUnsavedChanges,
   onLockVault,
   onProtectionChanged,
 }) => {
@@ -86,7 +104,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
 
   // Backup / Restore
   const [exportPassword, setExportPassword] = useState('');
-  const [exportEncrypted, setExportEncrypted] = useState(false);
+  const [exportEncrypted, setExportEncrypted] = useState(true);
   const [importPassword, setImportPassword] = useState('');
 
   // Vault Dashboard Metrics & Migration Report
@@ -221,6 +239,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
       a.download = `JobFill_BD_Backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      setExportPassword('');
       await loadSettings();
       showToast('📥 ব্যাকআপ ফাইল ডাউনলোড হয়েছে!');
     } catch (e: any) {
@@ -249,6 +268,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleToggleCloudSync = async (enable: boolean) => {
@@ -389,6 +409,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
       '⚠️ আপনার স্থানীয় সমস্ত প্রোফাইল, ডকুমেন্ট, বুকমার্ক ও আবেদন ট্র্যাকার মুছে ফেলা হবে (পাবলিক চাকরির তালিকা থাকবে)। নিশ্চিত?'
     );
     if (!ok) return;
+    if (firebaseBackupEnabled) await (await import('../../cloud/firebase-profile-backup')).signOutOfProfileBackup();
     await deleteLocalUserData();
     await MappingRepository.clear();
     await loadSettings();
@@ -402,6 +423,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
     const ok2 = confirm('🔴 এই সিদ্ধান্ত অপরিবর্তনীয়! নিশ্চিত করতে OK চাপুন।');
     if (!ok2) return;
 
+    if (firebaseBackupEnabled) await (await import('../../cloud/firebase-profile-backup')).signOutOfProfileBackup();
     await purgeAllData();
     await MappingRepository.clear();
     showToast('🗑 সমস্ত তথ্য মুছে ফেলা হয়েছে!');
@@ -421,11 +443,15 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
           <span>Privacy, Encrypted Vault &amp; {cloudSyncSupported ? 'Sync' : 'Backup'} (গোপনীয়তা, ভল্ট ও ব্যাকআপ)</span>
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          {cloudSyncSupported
+          {firebaseBackupEnabled
+            ? 'প্রোফাইল এই ডিভাইসে থাকে। চাইলে Google বা ইমেইল দিয়ে সাইন ইন করে এনক্রিপ্টেড ব্যাকআপ চালু করুন।'
+            : cloudSyncSupported
             ? 'Web Crypto AES-256-GCM লোকাল এনক্রিপ্টেড ভল্ট, এনক্রিপ্টেড ব্যাকআপ এবং ঐচ্ছিক ক্লাউড সিঙ্ক।'
             : 'Web Crypto AES-256-GCM লোকাল এনক্রিপ্টেড ভল্ট এবং লোকাল JSON ব্যাকআপ (ক্লাউড সিঙ্ক এই রিলিজে নিষ্ক্রিয়)।'}
         </p>
       </div>
+
+      {firebaseBackupEnabled && <CloudBackupSection onDataReset={onDataReset} hasUnsavedChanges={hasUnsavedChanges} />}
 
       {/* Vault Dashboard Overview Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -466,7 +492,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
               <CloudOff className="w-3.5 h-3.5 text-slate-400" />
             )}
             <span>
-              {!cloudSyncSupported
+              {firebaseBackupEnabled ? 'Local + optional cloud backup' : !cloudSyncSupported
                 ? 'Local-First (Cloud Disabled)'
                 : cloudCfg.cloudSyncEnabled
                   ? 'Enabled (E2EE)'
@@ -725,7 +751,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
       </div>
 
       {/* Optional Cloud Sync & Public Job DB Controls (isolated/disabled in Edge Store release) */}
-      {cloudSyncSupported ? (
+      {firebaseBackupEnabled ? null : cloudSyncSupported ? (
       <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
           <div className="flex items-center gap-2">

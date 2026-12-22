@@ -29,8 +29,11 @@ export class DynamicDomObserver {
     ) {
       return true;
     }
-    const hiddenAncestor = el.closest?.('[hidden], [aria-hidden="true"], .hidden, .d-none, .hide');
-    return Boolean(hiddenAncestor);
+    if (el.closest?.('[hidden], [aria-hidden="true"], .hidden, .d-none, .hide')) return true;
+    for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor.style.display === 'none' || ancestor.style.visibility === 'hidden') return true;
+    }
+    return false;
   }
 
   public static isObserving(): boolean {
@@ -47,6 +50,8 @@ export class DynamicDomObserver {
     const root = targetRoot || document.querySelector('form') || document.body;
     if (!root) return;
 
+    // A cascading form can reveal fields in several mutation batches before the timer fires.
+    const pending = new Set<HTMLElement>();
     this.observer = new MutationObserver((mutations) => {
       const addedInputs: HTMLElement[] = [];
 
@@ -113,9 +118,19 @@ export class DynamicDomObserver {
       }
 
       if (addedInputs.length > 0) {
+        for (const input of addedInputs) pending.add(input);
         clearTimeout(this.debounceTimer);
         this.debounceTimer = setTimeout(() => {
-          callback(addedInputs);
+          const visible: HTMLElement[] = [];
+          for (const input of pending) {
+            if (root.contains(input) && !input.closest(IGNORED_OBSERVER_CONTAINERS) && !this.isElementOrAncestorHidden(input)) {
+              visible.push(input);
+            } else {
+              this.seenElements.delete(input);
+            }
+          }
+          pending.clear();
+          if (visible.length) callback(visible);
         }, debounceMs);
       }
     });
@@ -124,7 +139,7 @@ export class DynamicDomObserver {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden'],
+      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
     });
     recordExtensionDiagnostic('observer_started', {
       url: typeof window !== 'undefined' ? window.location?.href : null,

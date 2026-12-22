@@ -4,11 +4,11 @@
 
 import { STORES } from '../../database/indexeddb';
 import { JobVisitRecord } from '../types/job.types';
-import { SharedStoreCrud } from './job-repository';
+import { CandidateStore } from './candidate-store';
 
 export const KEY_TRACK_VISITS_SETTING = 'jobfill_setting_track_visits';
 
-const visitCrud = new SharedStoreCrud<JobVisitRecord>(STORES.JOB_VISITS, 'visitId');
+const visitCrud = new CandidateStore<JobVisitRecord>(STORES.JOB_VISITS, 'visitId');
 
 // Simple fast deterministic hash for stable visit identifiers
 function hashString(str: string): string {
@@ -60,6 +60,9 @@ export function canonicalizeJobUrl(rawUrl: string): string {
 }
 
 export class JobVisitRepository {
+  static unassigned() { return visitCrud.unassigned(); }
+  static assign(id: string, profileId: string) { return visitCrud.assign(id, profileId); }
+
   public static canonicalizeJobUrl = canonicalizeJobUrl;
 
   public static async isVisitTrackingEnabled(): Promise<boolean> {

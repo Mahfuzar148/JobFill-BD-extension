@@ -62,7 +62,9 @@ export interface PersonalInfo {
   religion: Religion | '';
   nid: string;
   birthReg: string;
+  noBirthRegistration?: boolean;
   passport: string;
+  noPassport?: boolean;
   passportExpiry: string;
   maritalStatus: MaritalStatus | '';
   spouseNameEn: string;

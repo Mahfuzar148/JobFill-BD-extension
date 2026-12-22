@@ -72,26 +72,6 @@ export class DynamicFormHandler {
       }
     }
 
-    // Birth Registration dropdown
-    if (profile.personal.birthReg) {
-      const bregSelect = document.querySelector<HTMLSelectElement>(
-        'select[name*="has_breg" i], select[id*="has_breg" i], select[name*="has_birth" i]'
-      );
-      if (bregSelect && (bregSelect.value === '' || bregSelect.value.toLowerCase().includes('select'))) {
-        setSelectValue(bregSelect, 'Yes');
-      }
-    }
-
-    // Passport dropdown
-    if (profile.personal.passport) {
-      const passSelect = document.querySelector<HTMLSelectElement>(
-        'select[name*="has_pass" i], select[id*="has_pass" i]'
-      );
-      if (passSelect && (passSelect.value === '' || passSelect.value.toLowerCase().includes('select'))) {
-        setSelectValue(passSelect, 'Yes');
-      }
-    }
-
     // Marital Status revealing spouse name
     if (profile.personal.maritalStatus === 'Married') {
       const maritalSelect = document.querySelector<HTMLSelectElement>(

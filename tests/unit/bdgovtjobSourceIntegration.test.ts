@@ -278,6 +278,7 @@ describe('BD Govt Job (bdgovtjob.net) Source Integration Suite', () => {
     });
 
     it('should detect when article claims application closed but deadline is in the future', () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-15T12:00:00Z'));
       const closedMeta = discoverArticleMetadata(SAMPLE_BDGOVTJOB_HTML, BDGOVTJOB_BPSC_URL);
       closedMeta.title = 'আবেদন শেষ! বিপিএসসি ৫১৪৭ পদে নিয়োগ বিজ্ঞপ্তি';
       const notices = extractMultipleCirculars(SAMPLE_BDGOVTJOB_HTML, closedMeta, BDGOVTJOB_BPSC_URL);
@@ -287,6 +288,15 @@ describe('BD Govt Job (bdgovtjob.net) Source Integration Suite', () => {
       expect(closedConflict).toBeDefined();
       expect(notices[0].hasConflict).toBe(true);
       expect(notices[0].verificationStatus).toBe('CONFLICT_DETECTED');
+    });
+
+    it('does not report a future deadline when the source date is unknown', () => {
+      const meta = discoverArticleMetadata(SAMPLE_BDGOVTJOB_HTML, BDGOVTJOB_BPSC_URL);
+      meta.title = 'Application closed';
+      const notices = extractMultipleCirculars(SAMPLE_BDGOVTJOB_HTML, meta, BDGOVTJOB_BPSC_URL);
+      notices[0].deadlineText = 'To be announced';
+
+      expect(detectConflicts(notices, meta).some((conflict) => conflict.issueType === 'CLOSED_BUT_FUTURE')).toBe(false);
     });
   });
 

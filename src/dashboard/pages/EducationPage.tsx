@@ -73,6 +73,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               Examination <span className="text-red-500">*</span>
             </label>
             <select
+              id="profile-ssc"
               value={ssc.examination}
               onChange={(e) => onChangeSSC({ examination: e.target.value })}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -224,6 +225,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               Examination <span className="text-red-500">*</span>
             </label>
             <select
+              id="profile-hsc"
               value={hsc.examination}
               onChange={(e) => onChangeHSC({ examination: e.target.value })}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -384,6 +386,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 Examination / Degree <span className="text-red-500">*</span>
               </label>
               <select
+                id="profile-graduation"
                 value={grad.examination}
                 onChange={(e) => onChangeGrad({ examination: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -544,6 +547,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 Examination / Degree
               </label>
               <select
+                id="profile-masters"
                 value={mas.examination}
                 onChange={(e) => onChangeMasters({ examination: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"

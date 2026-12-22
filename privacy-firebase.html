@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobFill BD | Privacy and profile backup</title>
+  <style>
+    body { font: 16px/1.65 system-ui,sans-serif; color: #1e293b; background: #f8fafc; margin: 0 }
+    main { max-width: 44rem; margin: auto; padding: 2rem }
+    h1,h2 { line-height: 1.3; color: #065f46 }
+    h2 { font-size: 1.2rem; margin-top: 2rem }
+    a { color: #047857 }
+  </style>
+</head>
+<body>
+<main>
+  <h1>JobFill BD privacy and profile backup</h1>
+  <p lang="bn">ব্যাকআপ চালু করলে এই ডিভাইসে সেভ করা সব প্রোফাইল এনক্রিপ্ট করে Firebase-এ পাঠানো হয়। ফাইল ব্যাকআপ চালু করলে ছবি, স্বাক্ষর, পরিচয়পত্র, সনদ ও সেভ করা সিভিও এনক্রিপ্ট করে পাঠানো হয়। ব্যাকআপ ফিরিয়ে আনতে একই অ্যাকাউন্ট ও পাসফ্রেজ লাগবে।</p>
+  <h2>Using JobFill BD locally</h2>
+  <p>You can use autofill without an account. The extension stores your encrypted profiles in this browser. It uses site access and scripting to identify fields and fill forms with the active profile. Sites can read values entered into their forms. Review the information before you submit it.</p>
+  <p>Job searches and scheduled updates request public listings over the internet. Alarms and notifications support job alerts and background work. Listing requests do not include your applicant profile.</p>
+  <h2>Signing in and enabling backup</h2>
+  <p>Google or email sign-in uses Google Firebase Authentication. Google sign-in opens a separate page hosted on Firebase. The extension keeps the sign-in session in this browser. For email accounts, verify the address before enabling backups.</p>
+  <p>When you enable backup, the extension encrypts all saved applicant profiles on this device using AES-GCM and a key derived from your backup passphrase. This can include identity numbers, addresses, contact details, education and employment history. Only back up profiles you have permission to store.</p>
+  <p>Cloud Firestore stores the encrypted backup under your account ID along with a revision, update time and encryption parameters. The passphrase stays on your device. A local key enables automatic updates after you save. Portal passwords, bookmarks and application history are excluded.</p>
+  <p>Choosing <strong>Back up files &amp; CVs</strong> includes all uploaded photos, signatures, identity documents, certificates, processed copies and saved CV versions belonging to your saved profiles. File names and contents are encrypted before upload. Firestore can see the number and size of the encrypted pieces. Restoring such a backup also restores automatic file backup. Sign out to stop updates or delete the cloud backup to remove its files.</p>
+  <h2>Restoring or deleting a backup</h2>
+  <p>Go to <strong>Sign in &amp; Backup</strong>. To restore profiles after reinstalling, use the same account and passphrase. Keep a separate copy of files that stay on your device. A lost backup passphrase cannot be recovered by resetting your sign-in password.</p>
+  <p>Signing out stops backups and locks this browser's saved profiles to the account that enabled backup. Use a separate browser profile for another account. Removing the extension or clearing local data leaves the remote backup in place. Use <strong>Delete cloud backup</strong> to remove it from Firestore. This keeps the account and local profiles.</p>
+  <p>For support or questions about your account, contact MR Software Studio at <a href="mailto:mahfuzar148@gmail.com">mahfuzar148@gmail.com</a>.</p>
+</main>
+</body>
+</html>

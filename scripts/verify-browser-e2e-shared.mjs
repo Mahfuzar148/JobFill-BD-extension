@@ -106,7 +106,7 @@ function buildSyntheticBackupJson() {
       mobile: '01712345678',
       confirmMobile: '01712345678',
       email: 'applicant.demo@example.com',
-      quota: 'General',
+      quota: 'Freedom Fighter',
       departmentalStatus: 'No',
       employmentStatus: 'Private',
     },
@@ -534,8 +534,8 @@ export async function runBrowserExtensionE2E(browserKind) {
     await formPage.click('#jobfill-fill-btn');
     await formPage.waitForTimeout(350);
     const quotaVal = await formPage.evaluate(() => document.getElementById('quota')?.value || '');
-    if (quotaVal !== 'General') {
-      throw new Error(`Expected Quota "General" after Review confirmation, got "${quotaVal}"`);
+    if (quotaVal !== 'Freedom Fighter') {
+      throw new Error(`Expected Quota "Freedom Fighter" after Review confirmation, got "${quotaVal}"`);
     }
 
     await formPage.fill('#mobile', '01900112233');

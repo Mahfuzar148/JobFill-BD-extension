@@ -574,7 +574,7 @@ describe('JobFill BD — Dashboard Visual Document Wallet & Identity Gallery Sui
   // TEST GROUP 6: OverviewPage Integration
   // =========================================================================
   describe('6. OverviewPage Dashboard Integration', () => {
-    it('renders MyDocumentsWallet inside OverviewPage cleanly', async () => {
+    it('keeps the identity wallet closed until the candidate opens it', async () => {
       await act(async () => {
         root?.render(
           <AppProvider>
@@ -585,6 +585,11 @@ describe('JobFill BD — Dashboard Visual Document Wallet & Identity Gallery Sui
           </AppProvider>
         );
       });
+      await flushUi();
+      const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls="profile-wallet"]')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(container.querySelector('#profile-wallet')?.childElementCount).toBe(0);
+      await act(async () => { toggle.click(); });
       await flushUi();
 
       expect(

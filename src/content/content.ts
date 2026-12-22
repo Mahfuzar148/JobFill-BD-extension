@@ -6,6 +6,7 @@ import { UserProfile, DocumentCategory, AutofillFieldAuditItem, AutofillFieldFil
 import { FieldCompletenessEntry } from '../types/field-status';
 import { createEmptyProfile } from '../types/defaults';
 import { PageScanner, PageScanResult, toCanonicalProfile } from './page-scanner';
+import { FieldExtractor } from './field-extractor';
 import { resolveCanonicalValue } from '../shared/types/canonical-schema';
 import { UniversalPageScanner } from './scanner/page-scanner';
 import { FormDetector } from './scanner/form-detector';
@@ -17,6 +18,7 @@ import { DocumentRepository } from '../database/document-repository';
 import { extractElementFingerprint } from '../intelligence/mapping-memory';
 import { DynamicDomObserver } from './dom-observer';
 import { addAutofillHistory, applyCanonicalProfileFieldUpdate, getAutoSaveSafeFieldsSetting } from '../services/storage';
+import { firebaseProfileOwnerKey, firebaseBackupStatusKey } from '../cloud/firebase-config';
 import { FieldClassifier } from '../intelligence/field-classifier';
 import { sanitizeHistoryFieldRecord } from '../database/history-repository';
 import {
@@ -949,10 +951,12 @@ async function loadProfile(): Promise<void> {
             'jobfill_active_profile_id',
             'jobfill_real_profile_seeded_v1',
             'jobfill_security_settings',
+            firebaseProfileOwnerKey,
+            firebaseBackupStatusKey,
           ],
           (res) => {
             const sec = res.jobfill_security_settings;
-            if (sec?.isPasswordProtected) {
+            if (sec?.isPasswordProtected || res[firebaseProfileOwnerKey] || res[firebaseBackupStatusKey]) {
               isVaultLocked = true;
               currentProfile = createEmptyProfile('Vault Locked');
               resolve();
@@ -1363,23 +1367,23 @@ async function executeQuickFill() {
   );
   const imgSuccessText = imagesAttached > 0 ? ` ও ${imagesAttached}টি ছবি/স্বাক্ষর` : '';
 
+  let resultMessage: string;
   if (summary.totalFilled === 0 && imagesAttached > 0 && attentionPending === 0) {
-    showToast(`✅ ছবি ও স্বাক্ষর (${imagesAttached}টি) সফলভাবে সংযুক্ত করা হয়েছে!`);
+    resultMessage = `✅ ছবি ও স্বাক্ষর (${imagesAttached}টি) সফলভাবে সংযুক্ত করা হয়েছে!`;
   } else if (summary.totalFilled === 0 && summary.alreadyCorrect > 0 && attentionPending === 0 && imagesAttached === 0) {
-    showToast(`ℹ️ ফর্মের ${summary.alreadyCorrect}টি ফিল্ড আগেই সঠিক তথ্য দিয়ে পূরণ করা রয়েছে।`);
+    resultMessage = `ℹ️ ফর্মের ${summary.alreadyCorrect}টি ফিল্ড আগেই সঠিক তথ্য দিয়ে পূরণ করা রয়েছে।`;
   } else if (summary.totalFilled === 0 && attentionPending > 0) {
-    showToast(`⚠️ ${attentionPending}টি ফিল্ডে আপনার নিশ্চিতকরণ বা তথ্য প্রয়োজন — [Review] দেখুন।`);
+    resultMessage = `⚠️ ${attentionPending}টি ফিল্ডে আপনার নিশ্চিতকরণ বা তথ্য প্রয়োজন। Review দেখুন।`;
   } else if (pendingDocFields.length > 0 && attentionPending > 0) {
-    showToast(
-      `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ডের জন্য Review এবং বাকি ছবির জন্য [📷 Photo & Sig] দেখুন।`
-    );
+    resultMessage = `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে। ${attentionPending}টি ফিল্ডের জন্য Review এবং বাকি ছবির জন্য Photo & Sig দেখুন।`;
   } else if (pendingDocFields.length > 0) {
-    showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! 📷 বাকি ছবি ও স্বাক্ষর অনুমোদনের জন্য [📷 Photo & Sig] ক্লিক করুন।`);
+    resultMessage = `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে। বাকি ছবি ও স্বাক্ষরের জন্য Photo & Sig দেখুন।`;
   } else if (attentionPending > 0) {
-    showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ড (যেমন Quota/Missing Info) নিশ্চিত করতে [Review] দেখুন।`);
+    resultMessage = `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে। ${attentionPending}টি ফিল্ড নিশ্চিত করতে Review দেখুন।`;
   } else {
-    showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} সফলভাবে স্বয়ংক্রিয় পূরণ ও যাচাই হয়েছে!`);
+    resultMessage = `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} সফলভাবে পূরণ ও যাচাই হয়েছে।`;
   }
+  showToast(resultMessage, getManualCaptchaField());
 
   // Record to Application History
   await recordAutofillHistoryEntry(summary);
@@ -1723,7 +1727,7 @@ function createReviewModal() {
     if (fillBtn) fillBtn.disabled = false;
     closeReviewModal();
 
-    showToast(`✅ ${report.successfullyFilled}টি ফিল্ড সফলভাবে পূরণ ও যাচাই করা হয়েছে!`);
+    showToast(`✅ ${report.successfullyFilled}টি ফিল্ড সফলভাবে পূরণ ও যাচাই করা হয়েছে।`, getManualCaptchaField());
 
     // Record to Application History
     try {
@@ -2045,9 +2049,9 @@ function renderFieldsList() {
             <button id="jobfill-save-app-${idx}" title="Use this edited value for this application only" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:2px 8px;border-radius:4px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;">
               📝 Use Once
             </button>
-            <button id="jobfill-save-profile-${idx}" title="Save to profile database for future applications" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:2px 8px;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;">
+            ${m.isIdentityPresence ? '' : `<button id="jobfill-save-profile-${idx}" title="Save to profile database for future applications" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:2px 8px;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;">
               💾 Save to Profile
-            </button>
+            </button>`}
           </div>
 
           ${
@@ -2183,7 +2187,14 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function showToast(msg: string) {
+function getManualCaptchaField(): HTMLInputElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLInputElement>('form input')).find((input) =>
+    FieldExtractor.isCaptchaInput(input) && !input.disabled && !input.readOnly &&
+    input.getClientRects().length > 0 && getComputedStyle(input).visibility !== 'hidden'
+  );
+}
+
+function showToast(msg: string, captchaField?: HTMLInputElement) {
   let toast = document.getElementById('jobfill-inpage-toast');
   if (!toast) {
     toast = document.createElement('div');
@@ -2209,6 +2220,18 @@ function showToast(msg: string) {
   }
 
   toast.textContent = msg;
+  if (captchaField) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'CAPTCHA লিখুন';
+    button.style.cssText = 'padding:4px 8px;border:0;border-radius:4px;color:#0f172a;background:#f8fafc;cursor:pointer;white-space:nowrap;';
+    button.addEventListener('click', () => {
+      captchaField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      captchaField.focus({ preventScroll: true });
+    });
+    toast.appendChild(button);
+  }
+  toast.style.pointerEvents = 'auto';
   toast.style.opacity = '1';
   toast.style.transform = 'translateY(0)';
 
@@ -2217,8 +2240,9 @@ function showToast(msg: string) {
     if (toast) {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(-10px)';
+      toast.style.pointerEvents = 'none';
     }
-  }, 3200);
+  }, captchaField ? 10000 : 3200);
 }
 
 // ============================================================
@@ -2976,17 +3000,19 @@ if (
               (df) => df.documentType !== 'unknown' && (!df.element.files || df.element.files.length === 0)
             );
             const imgSuccessText = imagesAttached > 0 ? ` ও ${imagesAttached}টি ছবি/স্বাক্ষর` : '';
+            const captchaField = activeAutofillMode === 'preview' ? undefined : getManualCaptchaField();
 
             if (pendingDocFields.length > 0 && attentionPending > 0) {
               showToast(
-                `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ড নিশ্চিত করতে [Review] এবং বাকি ছবির জন্য [📷 Photo & Sig] দেখুন।`
+                `✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ড নিশ্চিত করতে [Review] এবং বাকি ছবির জন্য [📷 Photo & Sig] দেখুন।`,
+                captchaField
               );
             } else if (pendingDocFields.length > 0) {
-              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! 📷 বাকি ছবি ও স্বাক্ষর অনুমোদন করে আপলোড করুন।`);
+              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! 📷 বাকি ছবি ও স্বাক্ষর অনুমোদন করে আপলোড করুন।`, captchaField);
             } else if (attentionPending > 0) {
-              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ড নিশ্চিত করতে [Review] দেখুন।`);
+              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} পূরণ হয়েছে! ⚠️ ${attentionPending}টি ফিল্ড নিশ্চিত করতে [Review] দেখুন।`, captchaField);
             } else {
-              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} সফলভাবে স্বয়ংক্রিয় পূরণ হয়েছে!`);
+              showToast(`✅ ${summary.totalFilled}টি ফিল্ড${imgSuccessText} সফলভাবে স্বয়ংক্রিয় পূরণ হয়েছে!`, captchaField);
             }
 
             sendResponse({
@@ -3002,6 +3028,7 @@ if (
                 confirmationRequired: summary.confirmationRequired,
                 failed: summary.totalFailed,
                 imagesAttached,
+                manualCaptchaSelector: captchaField ? FieldExtractor.computeUniqueSelector(captchaField) : undefined,
                 completenessReport: summary.completenessReport,
               },
             });

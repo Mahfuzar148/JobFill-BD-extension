@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { isCloudSyncFeatureEnabled } from '../../cloud/supabase-config';
+import { firebaseBackupEnabled } from '../../cloud/firebase-config';
 
 interface HelpSupportPageProps {
   showToast: (msg: string) => void;
@@ -29,10 +30,14 @@ export const HelpSupportPage: React.FC<HelpSupportPageProps> = ({ showToast }) =
     {
       qEn: 'Is my personal data sent to any online server or cloud?',
       qBn: 'আমার ব্যক্তিগত তথ্য কি কোনো সার্ভার বা ইন্টারনেটে পাঠানো হয়?',
-      aEn: cloudSyncSupported
+      aEn: firebaseBackupEnabled
+        ? 'Your profiles stay local by default. Once you enable backup, JobFill BD encrypts saved profiles on this device and sends them to Firestore. Optional file backup also covers photos, signatures, documents and saved CVs. Keep your backup passphrase to restore your profiles after reinstalling.'
+        : cloudSyncSupported
         ? 'No by default. JobFill BD is local-first: personal profiles, education/employment records, photos, and documents stay inside local browser IndexedDB encrypted with AES-256-GCM. Public job circular retrieval requires Internet access via unauthenticated read-only GET requests with zero personal data. Optional Cloud Sync is off by default.'
         : 'No. In this first public release (v2.0.0), Cloud Sync and online accounts are disabled: all personal profiles, education/employment records, photos, documents, bookmarks, and autofill history stay strictly inside your local browser encrypted with AES-256-GCM. Note that public job circular retrieval requires Internet access via unauthenticated read-only GET requests without sending any personal data.',
-      aBn: cloudSyncSupported
+      aBn: firebaseBackupEnabled
+        ? 'ব্যাকআপ চালু করলে সেভ করা প্রোফাইল এই ডিভাইসে এনক্রিপ্ট করে Firestore-এ পাঠানো হয়। ফাইল ব্যাকআপ চালু করলে ছবি, স্বাক্ষর, সনদ ও সেভ করা সিভিও এনক্রিপ্ট করে পাঠানো হয়। পুনরায় ইনস্টল করলে একই অ্যাকাউন্ট ও ব্যাকআপ পাসফ্রেজ লাগবে।'
+        : cloudSyncSupported
         ? 'ডিফল্টভাবে পাঠানো হয় না। JobFill BD লোকাল-ফার্স্ট: আপনার ব্যক্তিগত তথ্য, ছবি ও সনদ লোকাল IndexedDB-তে AES-256-GCM এনক্রিপশনে থাকে। পাবলিক জব সার্কুলার আনতে ইন্টারনেট সংযোগ প্রয়োজন (শুধু পঠনযোগ্য GET, কোনো ব্যক্তিগত তথ্য ছাড়া)। ঐচ্ছিক ক্লাউড সিঙ্ক ডিফল্টভাবে বন্ধ থাকে।'
         : 'না। এই প্রথম পাবলিক রিলিজে (v2.0.0) ক্লাউড সিঙ্ক ও অনলাইন অ্যাকাউন্ট সম্পূর্ণ নিষ্ক্রিয় রাখা হয়েছে; আপনার সকল প্রোফাইল, ছবি, স্বাক্ষর, সনদ ও আবেদন তথ্য কেবল আপনার নিজস্ব ব্রাউজারে AES-256-GCM এনক্রিপশনে সুরক্ষিত থাকে। তবে পাবলিক জব সার্কুলার আপডেট পেতে ইন্টারনেট সংযোগ প্রয়োজন (কোনো ব্যক্তিগত তথ্য ছাড়া শুধু পঠনযোগ্য GET রিকোয়েস্ট)।',
     },

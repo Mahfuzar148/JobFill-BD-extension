@@ -204,9 +204,10 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   general: ['general', 'সাধারণ'],
 
   // Quotas
-  general_quota: ['general', 'সাধারণ', 'non-quota', 'non quota', 'none', 'no quota', 'কোনটিই নয়', 'কোনটিই নয়', 'প্রযোজ্য নয়', 'প্রযোজ্য নয়', 'na', 'n/a'],
+  general_quota: ['general', 'সাধারণ', 'non-quota', 'non quota', 'none', 'no quota', 'not applicable', 'কোনটিই নয়', 'কোনটিই নয়', 'প্রযোজ্য নয়', 'প্রযোজ্য নয়', 'na', 'n/a'],
   freedom_fighter: ['freedom fighter', 'মুক্তিযোদ্ধা', 'মুক্তিযোদ্ধা কোটা', 'ff', 'ff quota'],
   child_ff: [
+    'child_ff',
     'child of freedom fighter',
     'মুক্তিযোদ্ধার সন্তান',
     'মুক্তিযোদ্ধা কোটা (সন্তান)',
@@ -218,6 +219,7 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
     'daughter of freedom fighter',
   ],
   grandchild_ff: [
+    'grandchild_ff',
     'grandchild of freedom fighter',
     'মুক্তিযোদ্ধার নাতি-নাতনি',
     'মুক্তিযোদ্ধার নাতি/নাতনি',

@@ -3,6 +3,7 @@
 // before a user opens an application portal. NEVER auto-submits forms or accepts declarations.
 
 import type { DocumentMetadata, UserProfile } from '../types/profile';
+import { profileIssues } from './profile-check';
 import type { NormalizedJobCircular } from '../jobs/types/job.types';
 import { evaluateProfileEligibility, type FullEligibilityReport } from '../jobs/services/eligibility-helper';
 
@@ -81,6 +82,9 @@ export function evaluateApplicationReadiness(
   manual: ManualReadinessState
 ): ReadinessEvaluationResult {
   const items: ReadinessCheckItem[] = [];
+  const issues = profileIssues(profile);
+  const personalIssues = issues.filter(i => i.page !== 'education');
+  const educationIssues = issues.filter(i => i.page === 'education');
 
   // 1. Personal profile completeness
   const missingPersonal: string[] = [];
@@ -95,9 +99,9 @@ export function evaluateApplicationReadiness(
     key: 'personal_profile',
     titleEn: 'Personal & Identity Information',
     titleBn: 'ব্যক্তিগত ও পরিচয় সংক্রান্ত তথ্য',
-    status: missingPersonal.length === 0 ? 'Ready' : 'Missing',
+    status: missingPersonal.length ? 'Missing' : personalIssues.length ? 'Needs Review' : 'Ready',
     detailEn:
-      missingPersonal.length === 0
+      personalIssues.length ? personalIssues.map(i => i.message).join(' · ') : missingPersonal.length === 0
         ? 'Core identity fields present in local profile.'
         : `Missing: ${missingPersonal.join(', ')}`,
   });
@@ -115,9 +119,9 @@ export function evaluateApplicationReadiness(
     key: 'education_details',
     titleEn: 'Academic Qualifications (SSC/HSC/Higher)',
     titleBn: 'শিক্ষাগত যোগ্যতার তথ্য',
-    status: hasSsc && hasHsc ? 'Ready' : hasSsc ? 'Needs Review' : 'Missing',
+    status: hasSsc && hasHsc && !educationIssues.length ? 'Ready' : hasSsc ? 'Needs Review' : 'Missing',
     detailEn:
-      hasSsc && hasHsc
+      educationIssues.length ? educationIssues.map(i => i.message).join(' · ') : hasSsc && hasHsc
         ? `SSC & HSC entered${hasGrad ? ' + Higher Education' : ''}.`
         : 'Enter real Roll/GPA/Passing Year under Education Records.',
   });

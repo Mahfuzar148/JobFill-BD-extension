@@ -1,10 +1,10 @@
 import { UserProfile } from './profile';
 
-export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
+export const createEmptyProfile = (name = 'Default Profile', createdAt = new Date().toISOString()): UserProfile => ({
   id: 'profile_' + Date.now().toString(36),
   profileName: name,
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
+  createdAt,
+  updatedAt: createdAt,
   personal: {
     applicantNameEn: '',
     applicantNameBn: '',

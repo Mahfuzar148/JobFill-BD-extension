@@ -9,7 +9,7 @@ import {
   NormalizedJobCircular,
   VisitedTrackerItem,
 } from '../types/job.types';
-import { SharedStoreCrud } from './job-repository';
+import { CandidateStore } from './candidate-store';
 import { JobVisitRepository } from './job-visit-repository';
 
 export type { VisitedTrackerItem };
@@ -31,9 +31,12 @@ export interface RepairMisclassifiedResult {
   repairedRecords: ApplicationTrackerRecord[];
 }
 
-const appCrud = new SharedStoreCrud<ApplicationTrackerRecord>(STORES.APPLICATIONS, 'jobId');
+const appCrud = new CandidateStore<ApplicationTrackerRecord>(STORES.APPLICATIONS, 'jobId');
 
 export class ApplicationRepository {
+  static unassigned() { return appCrud.unassigned(); }
+  static assign(id: string, profileId: string) { return appCrud.assign(id, profileId); }
+
   public static async getAll(): Promise<ApplicationTrackerRecord[]> {
     const list = await appCrud.getAll();
     return list.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -48,8 +51,7 @@ export class ApplicationRepository {
       ...record,
       updatedAt: Date.now(),
     };
-    await appCrud.put(updated);
-    return updated;
+    return appCrud.put(updated);
   }
 
   public static async setStatus(
@@ -94,6 +96,7 @@ export class ApplicationRepository {
     const existing = await this.getByJobId(job.id);
     const now = Date.now();
     const record: ApplicationTrackerRecord = {
+      profileId: existing?.profileId,
       jobId: job.id,
       jobTitle: job.jobTitle,
       organization: job.organization,
@@ -136,8 +139,7 @@ export class ApplicationRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
-    await appCrud.put(record);
-    return record;
+    return appCrud.put(record);
   }
 
   /**
@@ -497,6 +499,7 @@ export class ApplicationRepository {
       (rawTarget && !rawTarget.startsWith('http') ? rawTarget : `app_${now.toString(36)}`);
 
     const record: ApplicationTrackerRecord = {
+      profileId: existing?.profileId || matchVisit?.profileId,
       jobId: targetId,
       jobTitle: existing?.jobTitle || matchVisit?.jobTitle || evidence?.jobTitle || 'Job Application',
       organization: existing?.organization || matchVisit?.organization || evidence?.organization || 'Official Portal',

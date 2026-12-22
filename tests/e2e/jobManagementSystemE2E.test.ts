@@ -2971,11 +2971,12 @@ describe('JobFill BD — 4-Tier Opaque-Box E2E Master Test Suite', () => {
   // ==========================================================================
   describe('Tier 3: Cross-Feature Pairwise Combinations (Interaction Testing)', () => {
     it('Pair 1: Category A (Govt Jobs) x Grade 9 x Application Open', () => {
+      const now = Date.parse('2026-11-15T12:00:00Z');
       const results = filter12Dimensions(CONTROLLED_FIXTURE_JOBS, {
         categoryLetter: 'A',
         gradeNumber: 9,
         applicationStatus: 'Open',
-      });
+      }, now);
       expect(results.length).toBeGreaterThanOrEqual(1);
       expect(results.every((j) => j.categoryLetter === 'A' && j.grade.gradeNumber === 9)).toBe(true);
     });

@@ -28,6 +28,7 @@ const KEY_JOB_PREFERENCES = 'jobfill_job_preferences_v1';
 const KEY_REMINDER_SCHEDULES = 'jobfill_reminder_schedules_v1';
 const KEY_SCHEDULER_STATE = 'jobfill_scheduler_state_v1';
 const KEY_SEEN_DIGEST_IDS = 'jobfill_seen_digest_ids_v1';
+import { activeCandidateId, candidateKey } from './active-candidate';
 const KEY_NOTIF_ROUTE_MAP = 'jobfill_notif_route_map_v1';
 const KEY_SOURCE_OUTCOMES = 'jobfill_source_outcomes_v1';
 const KEY_RECENT_SEARCHES = 'jobfill_recent_searches_v1';
@@ -672,11 +673,11 @@ export class JobRepository {
   }
 
   public static async getReminderSchedules(): Promise<Record<string, ReminderScheduleRecord>> {
-    return kvStorage.get<Record<string, ReminderScheduleRecord>>(KEY_REMINDER_SCHEDULES, {});
+    return kvStorage.get<Record<string, ReminderScheduleRecord>>(candidateKey(KEY_REMINDER_SCHEDULES, await activeCandidateId()), {});
   }
 
   public static async saveReminderSchedules(map: Record<string, ReminderScheduleRecord>): Promise<void> {
-    await kvStorage.set(KEY_REMINDER_SCHEDULES, map);
+    await kvStorage.set(candidateKey(KEY_REMINDER_SCHEDULES, await activeCandidateId()), map);
   }
 
   public static async getSchedulerState(): Promise<SchedulerPersistentState> {

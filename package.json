@@ -1,11 +1,12 @@
 {
   "name": "jobfill-bd",
-  "version": "2.0.1",
+  "version": "2.2.0",
   "description": "JobFill BD — Smart Bangladesh Government Job Application Assistant Chrome Extension",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "node build.js",
+    "build:firebase-auth": "vite build firebase-auth-host --outDir ../firebase-auth-dist --emptyOutDir",
     "build:chrome-store": "node scripts/package-stores.mjs --target=chrome",
     "build:edge-store": "node scripts/package-stores.mjs --target=edge",
     "build:stores": "node scripts/package-stores.mjs --target=both",
@@ -16,6 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "firebase": "^13.5.1",
     "lucide-react": "^1.16.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

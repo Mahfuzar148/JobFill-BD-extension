@@ -1,0 +1,64 @@
+// jobfillBdProfileBackups/{uid}: one private Firebase Auth user's AES-GCM
+// profile envelope, revision, server timestamp and optional fileSet pointer.
+// fileSet.id is a random generation, count is its number of encrypted pieces.
+// parts/{generation}_{index}: immutable binary AES-GCM chunks, including IV.
+// No names, file types, CV contents, IDs of applicants or keys in the pointer.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid &&
+        (request.auth.token.firebase.sign_in_provider in ['google.com', 'facebook.com', 'phone'] ||
+         (request.auth.token.firebase.sign_in_provider == 'password' && request.auth.token.email_verified == true));
+    }
+
+    match /jobfillBdProfileBackups/{uid} {
+      // Ownership is determined only by the immutable UID in the document path.
+      function validFileSet(files) {
+        return files is map && files.keys().hasOnly(['id', 'count']) &&
+          files.id is string && files.id.size() == 36 && files.id.matches('[a-f0-9-]{36}') &&
+          files.count is int && files.count >= 1 && files.count <= 1024;
+      }
+
+      function validBackup() {
+        let data = request.resource.data;
+        let encrypted = data.encrypted;
+        return data.keys().hasAll(['encrypted', 'revision', 'updatedAt']) &&
+          data.keys().hasOnly(['encrypted', 'revision', 'updatedAt', 'fileSet']) &&
+          (!('fileSet' in data) || validFileSet(data.fileSet)) &&
+          data.revision is string && data.revision.size() == 36 && data.revision.matches('[a-f0-9-]{36}') &&
+          data.updatedAt == request.time &&
+          encrypted is map &&
+          encrypted.keys().hasAll(['version', 'algorithm', 'iterations', 'saltHex', 'ivHex', 'ciphertextHex']) &&
+          encrypted.keys().hasOnly(['version', 'algorithm', 'iterations', 'saltHex', 'ivHex', 'ciphertextHex']) &&
+          encrypted.version == '1.0' && encrypted.algorithm == 'AES-GCM' && encrypted.iterations == 600000 &&
+          encrypted.saltHex is string && encrypted.saltHex.matches('[a-f0-9]{32}') &&
+          encrypted.ivHex is string && encrypted.ivHex.matches('[a-f0-9]{24}') &&
+          encrypted.ciphertextHex is string && encrypted.ciphertextHex.size() >= 32 &&
+          encrypted.ciphertextHex.size() <= 900000 && encrypted.ciphertextHex.size() % 2 == 0;
+      }
+
+      allow get, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && validBackup();
+      // A profile-only older client must not silently discard an existing bundle.
+      allow update: if isOwner(uid) && validBackup() &&
+        (!('fileSet' in resource.data) || 'fileSet' in request.resource.data);
+
+      match /parts/{partId} {
+        function validPart() {
+          let data = request.resource.data;
+          return partId.matches('[a-f0-9-]{36}_[0-9]{1,4}') &&
+            data.keys().hasOnly(['ciphertext']) &&
+            data.ciphertext is bytes && data.ciphertext.size() >= 29 &&
+            data.ciphertext.size() <= 655388;
+        }
+        allow get, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && validPart();
+      }
+    }
+  }
+}

@@ -26,6 +26,9 @@ export interface SelectDebugReportItem {
 
 export class SelectHandler implements ControlHandler {
   public readonly controlType = 'select';
+  private static readonly noLabels = new Set(['no', 'n', 'false', 'না', 'নেই']);
+  private static readonly notApplicableLabels = new Set(['notapplicable', 'notavailable', 'na', 'none', 'কোনটিইনয়', 'প্রযোজ্যনয়', 'প্রযোজ্যনয়']);
+  private static readonly noQuotaLabels = new Set(['general', 'nonquota', 'noquota', 'generalnonquota', 'সাধারণ']);
 
   // Global debug report registry for Examination and other critical dropdowns
   public static readonly debugReports: SelectDebugReportItem[] = [];
@@ -51,6 +54,20 @@ export class SelectHandler implements ControlHandler {
       .trim();
   }
 
+  public static isAbsenceLabel(label: string, isQuota = false): boolean {
+    const key = this.normalizeOptionKey(label);
+    return this.noLabels.has(key) || this.notApplicableLabels.has(key) || (isQuota && this.noQuotaLabels.has(key));
+  }
+
+  public static findAbsenceOption(select: HTMLSelectElement, isQuota = false): HTMLOptionElement | undefined {
+    const options = Array.from(select.options).filter((option) =>
+      option.value.trim() && !option.disabled && !option.closest('optgroup[disabled]')
+    );
+    const preferredLabels = isQuota ? this.notApplicableLabels : this.noLabels;
+    return options.find((option) => preferredLabels.has(this.normalizeOptionKey(option.text))) ??
+      options.find((option) => this.isAbsenceLabel(option.text, isQuota));
+  }
+
   // Detects if all non-placeholder options are strictly boolean Yes/No equivalents
   public static isYesNoSelect(select: HTMLSelectElement): boolean {
     if (!select || !select.options) return false;
@@ -61,7 +78,7 @@ export class SelectHandler implements ControlHandler {
     if (validOpts.length < 2 || validOpts.length > 3) return false;
 
     const yesTokens = new Set(['yes', 'y', '1', 'true', 'হ্যাঁ', 'আছে', 'have']);
-    const noTokens = new Set(['no', 'n', '0', '2', 'false', 'না', 'নেই', 'none']);
+    const noTokens = new Set(['0', '2']);
 
     let sawYes = false;
     let sawNo = false;
@@ -69,7 +86,7 @@ export class SelectHandler implements ControlHandler {
       const t = (o.text || '').trim().toLowerCase();
       const v = (o.value || '').trim().toLowerCase();
       const isYes = yesTokens.has(t) || yesTokens.has(v);
-      const isNo = noTokens.has(t) || noTokens.has(v);
+      const isNo = this.isAbsenceLabel(t) || this.isAbsenceLabel(v) || noTokens.has(v);
       if (!isYes && !isNo) return false;
       if (isYes) sawYes = true;
       if (isNo) sawNo = true;
@@ -79,7 +96,8 @@ export class SelectHandler implements ControlHandler {
 
   // Detects if the currently selected option is merely a default placeholder (e.g. "Select", "0", "")
   public isPlaceholderOption(opt: HTMLOptionElement | undefined, index: number): boolean {
-    if (!opt) return true;
+    if (!opt || opt.disabled) return true;
+    if (opt.value.trim() && SelectHandler.isAbsenceLabel(opt.text)) return false;
     if (index === 0 && (!opt.value || opt.value === '0' || opt.value === '-1')) return true;
 
     const val = (opt.value || '').trim().toLowerCase();
@@ -130,6 +148,7 @@ export class SelectHandler implements ControlHandler {
     const normTarget = ValueNormalizer.cleanText(targetValue);
     const keyTarget = SelectHandler.normalizeOptionKey(targetValue);
     const englishTarget = ValueNormalizer.toEnglishNumerals(normTarget);
+    const isQuota = /quota/i.test(`${select.name} ${select.id}`);
 
     // 1. Exact case-insensitive value or text match
     for (const opt of options) {
@@ -176,7 +195,8 @@ export class SelectHandler implements ControlHandler {
     }
 
     // 4. Bilingual dictionary equivalence (Boards, Religions, Genders, Quotas, etc.)
-    for (const [, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+    for (const [group, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+      if (group === 'general_quota' && !isQuota) continue;
       const targetMatchesGroup = aliases.some(
         (a) =>
           ValueNormalizer.cleanText(a) === normTarget ||
@@ -202,6 +222,9 @@ export class SelectHandler implements ControlHandler {
         }
       }
     }
+
+    // Quota choices can have similar wording and different eligibility criteria.
+    if (isQuota) return null;
 
     // 5. GPA / Numeric scales (e.g. "GPA 5" or "5.00" matches "GPA (out of 5)")
     if (normTarget.includes('5') || normTarget === '5.00' || keyTarget === '500') {

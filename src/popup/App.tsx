@@ -5,8 +5,10 @@ import { AutoFillButton } from './components/AutoFillButton';
 import { FillProgress } from './components/FillProgress';
 import { FillReport, FillReportData } from './components/FillReport';
 import { UserProfile } from '../types/profile';
+import { profileIssues } from '../readiness/profile-check';
 import { createEmptyProfile } from '../types/defaults';
-import { Shield, Lock, ExternalLink, Camera, Megaphone, Bell, Search, Building2, Globe, KeyRound } from 'lucide-react';
+import { Shield, Lock, ExternalLink, Camera, Megaphone, Bell, Search, Building2, Globe, KeyRound, CloudUpload } from 'lucide-react';
+import { firebaseBackupEnabled, firebaseBackupStatusKey, firebaseProfileOwnerKey } from '../cloud/firebase-config';
 import { JobNotificationRepository } from '../jobs/database/notification-repository';
 import { JobRepository } from '../jobs/database/job-repository';
 import { DAY_MS } from '../jobs/services/deadline-parser';
@@ -18,6 +20,7 @@ import { normalizeStrictOrigin } from '../credentials/origin-matcher';
 export const App: React.FC = () => {
   const [detection, setDetection] = useState<DetectionState>({ status: 'loading' });
   const [activeProfile, setActiveProfile] = useState<UserProfile>(() => createEmptyProfile('My Job Profile'));
+  const issues = profileIssues(activeProfile, true);
   const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
   const [isVaultLocked, setIsVaultLocked] = useState(false);
   const [totalDetected, setTotalDetected] = useState(0);
@@ -85,10 +88,10 @@ export const App: React.FC = () => {
     const readLocalFallback = () => {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.get(
-          ['jobfill_profiles', 'jobfill_active_profile_id', 'jobfill_security_settings'],
+          ['jobfill_profiles', 'jobfill_active_profile_id', 'jobfill_security_settings', firebaseProfileOwnerKey, firebaseBackupStatusKey],
           (res) => {
             const sec = res.jobfill_security_settings;
-            if (sec?.isPasswordProtected) {
+            if (sec?.isPasswordProtected || res[firebaseProfileOwnerKey] || res[firebaseBackupStatusKey]) {
               setIsVaultLocked(true);
               setAllProfiles([]);
               setActiveProfile(createEmptyProfile('Vault Locked'));
@@ -116,7 +119,7 @@ export const App: React.FC = () => {
           settled = true;
           readLocalFallback();
         }
-      }, 250);
+      }, 2000);
       try {
         chrome.runtime.sendMessage({ action: 'GET_ACTIVE_PROFILE_STATE' }, (stateRes) => {
           if (settled) return;
@@ -572,7 +575,7 @@ export const App: React.FC = () => {
             <h1 className="font-extrabold text-sm tracking-tight leading-none flex items-center gap-1.5">
               <span>JobFill BD</span>
               <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                v2.0
+                v{typeof chrome !== 'undefined' ? chrome.runtime?.getManifest?.().version : '2.1.0'}
               </span>
             </h1>
             <p className="text-[10px] text-slate-400 mt-0.5">Smart Government Job Assistant</p>
@@ -594,6 +597,21 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {firebaseBackupEnabled && (
+        <button
+          type="button"
+          onClick={() => handleOpenDashboard('backup')}
+          className="flex items-center gap-2.5 px-4 py-2 text-left text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-b border-emerald-200"
+        >
+          <CloudUpload className="h-5 w-5 text-emerald-700" />
+          <span className="flex-1">
+            <span className="block text-xs font-bold">Google / Email sign-in</span>
+            <span className="block text-[11px] text-emerald-800">Cloud backup &amp; restore · প্রোফাইল ব্যাকআপ</span>
+          </span>
+          <ExternalLink className="h-4 w-4" />
+        </button>
+      )}
 
       {/* 2. Main Content */}
       <main className="p-3.5 space-y-3">
@@ -684,6 +702,13 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {!isVaultLocked && !isFilling && !fillReport && issues.length > 0 && (
+          <button type="button" onClick={() => handleOpenDashboard('readiness')}
+            className="w-full rounded-lg border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-900">
+            <strong>আবেদনের আগে {issues.length}টি বিষয় যাচাই করুন ↗</strong>
+            <span className="mt-1 block">{issues[0].message}</span>
+          </button>
+        )}
         {/* Filling Progress */}
         {isFilling && <FillProgress />}
 
@@ -885,22 +910,17 @@ export const App: React.FC = () => {
         <div className="bg-white border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
           <button
             onClick={() => handleOpenDashboard('circulars')}
-            className="flex-1 flex items-center gap-2.5 text-left cursor-pointer group"
+            className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer group"
           >
             <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-emerald-700 transition-colors">
               <Megaphone className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-extrabold text-slate-800 group-hover:text-emerald-700 flex items-center gap-1.5">
+              <div className="text-xs font-extrabold text-slate-800 group-hover:text-emerald-700">
                 <span>Job Circulars</span>
-                {closingSoonCount > 0 && (
-                  <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                    {closingSoonCount} Closing Soon
-                  </span>
-                )}
               </div>
               <div className="text-[10.5px] text-slate-500 truncate">
-                Discover BD jobs, deadlines &amp; alerts
+                {closingSoonCount > 0 ? `${closingSoonCount} Closing Soon` : 'Deadlines & alerts'}
               </div>
             </div>
           </button>

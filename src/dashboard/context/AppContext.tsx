@@ -81,7 +81,7 @@ const TRANSLATIONS: Record<string, { en: string; bn: string }> = {
 
 const AppContext = createContext<AppContextType | null>(null);
 
-export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AppProvider: React.FC<{ children: React.ReactNode; loadProfiles?: boolean }> = ({ children, loadProfiles = true }) => {
   const [language, setLanguageState] = useState<Language>(() => {
     return (localStorage.getItem('jobfill_language') as Language) || 'bn';
   });
@@ -170,8 +170,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    refreshProfiles();
-  }, []);
+    if (loadProfiles) void refreshProfiles();
+  }, [loadProfiles]);
 
   return (
     <AppContext.Provider

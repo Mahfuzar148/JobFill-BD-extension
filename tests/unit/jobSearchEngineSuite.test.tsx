@@ -403,7 +403,7 @@ describe('JobFill BD - Job Search Engine, Discovery, Smart Notifications & UI Su
         position: 'Assistant Engineer (Mechanical)',
         category: 'Autonomous Organization',
         location: 'Dhaka',
-        deadlineText: '2026-12-20',
+        deadlineText: new Date(Date.now() + 10 * DAY_MS).toISOString().slice(0, 10),
         applicationUrl: 'https://bogmc.teletalk.com.bd/',
         description: 'Permanent mechanical engineer post.',
       },
@@ -450,7 +450,7 @@ describe('JobFill BD - Job Search Engine, Discovery, Smart Notifications & UI Su
         circularNumber: 'BPSC-2026-77',
         category: 'Government',
         location: 'Dhaka',
-        deadlineText: '2026-12-01',
+        deadlineText: new Date(Date.now() + 2 * DAY_MS).toISOString().slice(0, 10),
         applicationUrl: 'https://bpsc.gov.bd/',
       },
       { sourceId: 'bpsc', sourceName: 'BPSC', verificationLevel: 'official_verified' }
@@ -475,7 +475,7 @@ describe('JobFill BD - Job Search Engine, Discovery, Smart Notifications & UI Su
         circularNumber: 'BPSC-2026-77',
         category: 'Government',
         location: 'Dhaka',
-        deadlineText: '2026-12-28',
+        deadlineText: new Date(Date.now() + 12 * DAY_MS).toISOString().slice(0, 10),
         applicationUrl: 'https://bpsc.gov.bd/',
       },
       { sourceId: 'bpsc', sourceName: 'BPSC', verificationLevel: 'official_verified' }

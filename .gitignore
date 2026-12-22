@@ -5,6 +5,8 @@ node_modules/
 dist/
 dev-builds/
 release/
+firebase-auth-dist/
+.firebase/
 
 # Local Environment & Secrets
 .env

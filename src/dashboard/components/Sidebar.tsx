@@ -28,7 +28,9 @@ import {
   Scale,
   Compass,
   BookOpen,
+  CloudUpload,
 } from 'lucide-react';
+import { firebaseBackupEnabled } from '../../cloud/firebase-config';
 import { useApp } from '../context/AppContext';
 
 export type DashboardTab =
@@ -60,6 +62,7 @@ export type DashboardTab =
   | 'history'
   | 'preferences'
   | 'security'
+  | 'backup'
   | 'settings'
   | 'help';
 
@@ -103,6 +106,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       groupBn: 'সারসংক্ষেপ',
       items: [
         { id: 'overview', labelEn: 'Dashboard', labelBn: 'ড্যাশবোর্ড', icon: LayoutDashboard },
+        ...(firebaseBackupEnabled ? [{
+          id: 'backup' as const, labelEn: 'Sign in & Backup', labelBn: 'সাইন ইন ও ব্যাকআপ', icon: CloudUpload,
+        }] : []),
       ],
     },
     {
@@ -238,7 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <h1 className="font-extrabold text-sm tracking-wide text-white flex items-center gap-1.5 truncate">
             JobFill BD
             <span className="text-[9.5px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-mono font-bold">
-              v2.0
+              v{typeof chrome !== 'undefined' ? chrome.runtime?.getManifest?.().version : '2.1.0'}
             </span>
           </h1>
           <p className="text-[10px] text-slate-400 leading-tight truncate">
@@ -290,13 +296,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <p className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
           <CheckCircle className="w-3 h-3 text-emerald-400 shrink-0" />
           <span className="truncate">
-            {completionScore >= 80
-              ? language === 'bn'
-                ? 'আবেদনের জন্য প্রস্তুত'
-                : 'Ready to auto-fill forms'
-              : language === 'bn'
-              ? 'সকল ফিল্ড পূরণ করুন'
-              : 'Complete remaining fields'}
+            {completionScore === 100
+              ? language === 'bn' ? 'মূল তথ্য পূরণ হয়েছে' : 'Core details complete'
+              : language === 'bn' ? 'ড্যাশবোর্ডে বাকি তথ্য দেখুন' : 'Review details on dashboard'}
           </span>
         </p>
       </div>
@@ -361,7 +363,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer Local-First Notice */}
       <div
         className="p-2.5 text-center border-t border-slate-800/80 text-[10px] text-slate-400 bg-navy-950/90"
-        title="Profile & documents stay local and encrypted; public job circular retrieval requires Internet access."
+        title={firebaseBackupEnabled ? 'Local profile with optional encrypted cloud backup.' : 'Profile and documents stored locally.'}
       >
         🔒 Local-First &amp; Locally Encrypted
       </div>

@@ -299,6 +299,7 @@ export interface JobSearchFilters {
 }
 
 export interface BookmarkRecord {
+  profileId?: string;
   jobId: string;
   savedAt: number;
   note?: string;
@@ -329,6 +330,7 @@ export type FeePaymentStatus = 'unpaid' | 'paid' | 'exempt' | 'expired';
 export type AdmitCardStatus = 'Not Published' | 'Available' | 'Downloaded';
 
 export interface ApplicationTrackerRecord {
+  profileId?: string;
   jobId: string;
   applicationId?: string;
   jobTitle: string;
@@ -373,6 +375,7 @@ export interface ApplicationTrackerRecord {
 }
 
 export interface JobVisitRecord {
+  profileId?: string;
   visitId: string;
   jobId?: string | null;
   sourceId: string;
@@ -451,6 +454,7 @@ export type NotificationCategoryType =
   | 'saved_job_update';
 
 export interface JobNotificationRecord {
+  profileId?: string;
   id: string;
   type: NotificationCategoryType;
   title: string;

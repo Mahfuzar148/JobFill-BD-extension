@@ -229,33 +229,44 @@ export const PersonalInfoPage: React.FC<PersonalInfoPageProps> = ({ profile, onC
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
               <span>Birth Registration No. (জন্ম নিবন্ধন)</span>
-              {!p.birthReg.trim() && (
+              {!p.noBirthRegistration && !p.birthReg.trim() && (
                 <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Missing</span>
               )}
             </label>
             <input
               type="text"
+              id="profile-birth-number"
               value={p.birthReg}
+              disabled={p.noBirthRegistration}
               onChange={(e) => handleChange('birthReg', e.target.value)}
               placeholder="17 digit BRN (Leave empty if not available)"
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
             />
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={p.noBirthRegistration === true} onChange={(e) => handleChange('noBirthRegistration', e.target.checked)} />
+              আমার জন্ম নিবন্ধন নেই (No birth registration)
+            </label>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
               <span>Passport Number (পাসপোর্ট নম্বর)</span>
-              {!p.passport.trim() && (
+              {!p.noPassport && !p.passport.trim() && (
                 <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">Optional</span>
               )}
             </label>
             <input
               type="text"
               value={p.passport}
+              disabled={p.noPassport}
               onChange={(e) => handleChange('passport', e.target.value)}
               placeholder="Passport No."
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 uppercase"
             />
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={p.noPassport === true} onChange={(e) => handleChange('noPassport', e.target.checked)} />
+              আমার পাসপোর্ট নেই (No passport)
+            </label>
           </div>
         </div>
       </div>
@@ -331,7 +342,7 @@ export const PersonalInfoPage: React.FC<PersonalInfoPageProps> = ({ profile, onC
               onChange={(e) => handleChange('quota', e.target.value)}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
             >
-              <option value="">-- নির্বাচন করুন (Not Set / Ask Before Filling) --</option>
+              <option value="">-- নির্বাচন করুন (No quota set) --</option>
               <option value="General">General (Non-Quota / সাধারণ)</option>
               <option value="Freedom Fighter">Freedom Fighter (মুক্তিযোদ্ধা)</option>
               <option value="Child of Freedom Fighter">Child of Freedom Fighter (মুক্তিযোদ্ধার সন্তান)</option>

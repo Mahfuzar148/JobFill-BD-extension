@@ -365,6 +365,9 @@ export class PageScanner {
       // Retrieve saved value
       let proposedVal = '';
       let isIdentityYesNoSelect = false;
+      let hasDocumentAvailabilitySetting = false;
+      let isNoQuota = false;
+      const isQuotaCategory = matchedCanonicalId === 'applicant.quota' || matchedCanonicalId === 'quota.category';
       if (matchedCanonicalId) {
         if (
           matchedCanonicalId === 'contact.confirmMobile' ||
@@ -377,6 +380,15 @@ export class PageScanner {
           proposedVal = resolveCanonicalValue(canonicalProfile, matchedCanonicalId) || '';
         }
 
+        if (isQuotaCategory && el instanceof HTMLSelectElement &&
+          (!proposedVal.trim() || SelectHandler.isAbsenceLabel(proposedVal, true))) {
+          const noQuota = SelectHandler.findAbsenceOption(el, true);
+          if (noQuota) {
+            proposedVal = noQuota.text;
+            isNoQuota = true;
+          }
+        }
+
         if (
           matchedCanonicalId === 'contact.mobile' ||
           matchedCanonicalId === 'candidate.mobile' ||
@@ -387,13 +399,18 @@ export class PageScanner {
           proposedVal = ValueNormalizer.normalizeMobileNumber(proposedVal);
         }
 
-        // Handle Teletalk/BOGMC Yes/No presence controls (Dropdowns or Radio groups) for National ID, Birth Registration, and Passport ID
+        const isBirthRegistration = ['identity.birthRegistration', 'identity.birthReg', 'candidate.birthRegistrationNumber'].includes(matchedCanonicalId);
+        const isPassport = ['identity.passport', 'candidate.passportNumber'].includes(matchedCanonicalId);
+        hasDocumentAvailabilitySetting = isBirthRegistration || isPassport;
+        const documentUnavailable = (isBirthRegistration && profile.personal.noBirthRegistration === true) ||
+          (isPassport && profile.personal.noPassport === true);
+
+        // An empty birth registration or passport number uses the form's available negative choice.
         if (
           matchedCanonicalId === 'candidate.nationalId.hasNid' ||
-          ((matchedCanonicalId === 'identity.birthRegistration' ||
-            matchedCanonicalId === 'identity.nationalId' ||
+          ((isBirthRegistration || isPassport || matchedCanonicalId === 'identity.nationalId' ||
             matchedCanonicalId === 'candidate.nationalId.number' ||
-            matchedCanonicalId === 'identity.passport') &&
+            matchedCanonicalId === 'identity.nid') &&
             ((el instanceof HTMLSelectElement && SelectHandler.isYesNoSelect(el)) ||
              (el instanceof HTMLInputElement && el.type.toLowerCase() === 'radio')))
         ) {
@@ -410,13 +427,20 @@ export class PageScanner {
           ) {
             trimmedId = (canonicalProfile.personal.identities.nationalId || '').trim();
           }
-          const negativeTokens = new Set(['no', 'none', 'n/a', 'না', 'নেই']);
-          if (trimmedId && !negativeTokens.has(trimmedId.toLowerCase())) {
+          if (!documentUnavailable && trimmedId && !SelectHandler.isAbsenceLabel(trimmedId)) {
             proposedVal = 'Yes';
+          } else if (hasDocumentAvailabilitySetting && el instanceof HTMLSelectElement) {
+            proposedVal = SelectHandler.findAbsenceOption(el)?.text ?? '';
+          } else if (documentUnavailable) {
+            proposedVal = 'No';
           } else {
-            // Never assume Yes or No when saved identity number is absent
             proposedVal = '';
           }
+        } else if (documentUnavailable) {
+          proposedVal = '';
+        } else if (el instanceof HTMLInputElement && el.type === 'number' &&
+          (isBirthRegistration || /\.(gpa|cgpa)$/.test(matchedCanonicalId))) {
+          proposedVal = ValueNormalizer.toEnglishNumerals(proposedVal.trim());
         }
 
         // Date format normalization for target element (DD-MM-YYYY vs YYYY-MM-DD)
@@ -469,6 +493,7 @@ export class PageScanner {
 
         // Enforce input maxLength limit for free-text fields, but NEVER silently truncate critical numeric identities (Mobile, NID, PostCode)
         const isCriticalNumeric =
+          isBirthRegistration || isPassport ||
           matchedCanonicalId.includes('mobile') ||
           matchedCanonicalId.includes('nationalId') ||
           matchedCanonicalId.includes('nid') ||
@@ -521,12 +546,13 @@ export class PageScanner {
       } else if (!proposedVal || proposedVal.trim() === '') {
         status = 'Missing Profile Information';
         diagnosticStatus = 'Profile Information Missing';
-        if (matchedCanonicalId === 'applicant.quota') {
+        if (isQuotaCategory) {
           statusReason =
-            'Application-Specific Information Required: No Quota preference is saved in profile (never assumed).';
+            'Application-Specific Information Required: Choose a quota on this form or update Personal Info.';
         } else if (isIdentityYesNoSelect) {
-          statusReason =
-            'Profile Information Missing: No saved number in profile; Yes/No option cannot be assumed.';
+          statusReason = hasDocumentAvailabilitySetting
+            ? 'Profile Information Missing: Save the document number or record that you do not have it in Personal Info.'
+            : 'Profile Information Missing: Save the identity number in Personal Info.';
         } else if (matchedCanonicalId === 'education.ssc.board') {
           statusReason =
             'PROFILE_DATA_MISSING: SSC Board is not set in active profile. Please update SSC Education record.';
@@ -548,8 +574,8 @@ export class PageScanner {
         diagnosticStatus = 'Unsupported Control';
         statusReason = 'Unsupported Control: Field is currently disabled or read-only on the website.';
         isApproved = false;
-      } else if (matchedCanonicalId === 'applicant.quota') {
-        // Explicit Quota preference requires explicit user confirmation before selecting
+      } else if (isQuotaCategory && !isNoQuota) {
+        // Special quota claims require confirmation for the application.
         status = 'User Confirmation Required';
         diagnosticStatus = 'User Confirmation Required';
         statusReason = `User Confirmation Required: Saved Quota preference "${proposedVal}". Confirm before selecting.`;
@@ -588,6 +614,7 @@ export class PageScanner {
         fieldLabel: `${evidence.label || evidence.name || 'Field'} (${matchedCanonicalId || 'unmatched'})`,
         sectionContext: evidence.parentContextText,
         proposedValue: proposedVal,
+        isIdentityPresence: isIdentityYesNoSelect,
         originalValue: currentVal,
         hasConflict,
         isApproved,

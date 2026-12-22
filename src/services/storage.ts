@@ -1,5 +1,6 @@
 import { UserProfile, SecuritySettings, AutofillHistoryRecord, AppGeneralSettings, CustomProfileField, JobExperience } from '../types/profile';
 import { createEmptyProfile, sampleDemoProfile } from '../types/defaults';
+import { educationResult } from './education-result';
 import {
   EncryptedPayload,
   encryptData,
@@ -22,6 +23,8 @@ import { JobRepository } from '../jobs/database/job-repository';
 import { BookmarkRepository } from '../jobs/database/bookmark-repository';
 import { ApplicationRepository } from '../jobs/database/application-repository';
 import { JobNotificationRepository } from '../jobs/database/notification-repository';
+import { firebaseBackupEnabled, firebaseBackupStatusKey, firebaseProfileChangedKey, firebaseProfileOwnerKey } from '../cloud/firebase-config';
+import { requireProfileOwner } from '../cloud/firebase-profile-access';
 
 const STORAGE_KEY_PROFILES = 'jobfill_profiles';
 const STORAGE_KEY_ACTIVE_ID = 'jobfill_active_profile_id';
@@ -279,6 +282,7 @@ export function normalizeLoadedProfile(raw: any): UserProfile {
 }
 
 export async function getAllProfiles(): Promise<UserProfile[]> {
+  await requireProfileOwner();
   const security = await getSecuritySettings();
 
   if (security.isPasswordProtected) {
@@ -360,6 +364,7 @@ export async function getAllProfiles(): Promise<UserProfile[]> {
 }
 
 export async function saveAllProfiles(profiles: UserProfile[]): Promise<void> {
+  await requireProfileOwner();
   const security = await getSecuritySettings();
   const hasNativeCryptoIdb =
     typeof indexedDB !== 'undefined' && typeof crypto?.subtle?.generateKey === 'function';
@@ -416,6 +421,14 @@ export async function saveAllProfiles(profiles: UserProfile[]): Promise<void> {
       await storageAdapter.remove([STORAGE_KEY_PROFILES]);
     } else if (!hasNativeCryptoIdb) {
       await storageAdapter.set({ [STORAGE_KEY_PROFILES]: profiles });
+    }
+  }
+  if (firebaseBackupEnabled && typeof chrome !== 'undefined' && chrome.storage?.local) {
+    try {
+      const state = await chrome.storage.local.get(firebaseBackupStatusKey);
+      if (state[firebaseBackupStatusKey]) await chrome.storage.local.set({ [firebaseProfileChangedKey]: crypto.randomUUID() });
+    } catch {
+      // Local profile data was committed before the cloud notification.
     }
   }
 }
@@ -626,7 +639,7 @@ export function calculateProfileScore(rawProfile: UserProfile): {
     { name: 'Date of Birth', filled: !!s(p.personal.dob), weight: 3 },
     { name: 'Gender', filled: !!s(p.personal.gender), weight: 2 },
     { name: 'National ID / Smart Card', filled: !!s(p.personal.nid) || !!s(p.personal.birthReg), weight: 3 },
-    { name: 'Birth Registration No.', filled: !!s(p.personal.birthReg), weight: 1 },
+    { name: 'Birth Registration No.', filled: !!s(p.personal.birthReg) || p.personal.noBirthRegistration === true, weight: 1 },
     { name: 'Quota Category (কোটা)', filled: !!s(p.personal.quota), weight: 1 },
     { name: 'Mobile Number', filled: !!s(p.personal.mobile), weight: 3 },
     { name: 'Email Address', filled: !!s(p.personal.email), weight: 2 },
@@ -639,16 +652,21 @@ export function calculateProfileScore(rawProfile: UserProfile): {
     { name: 'Permanent Address: District', filled: !!s(p.address.permanent.district), weight: 2 },
     { name: 'SSC: Examination & Board', filled: !!s(p.ssc.examination) && !!s(p.ssc.board), weight: 2 },
     { name: 'SSC: Roll Number', filled: !!s(p.ssc.rollNumber), weight: 2 },
-    { name: 'SSC: Result (GPA)', filled: !!s(p.ssc.gpa), weight: 2 },
+    { name: 'SSC: Result (GPA)', filled: educationResult(p.ssc).state === 'recorded', weight: 2 },
     { name: 'SSC: Passing Year', filled: !!s(p.ssc.passingYear), weight: 1 },
     { name: 'HSC: Examination & Board', filled: !!s(p.hsc.examination) && !!s(p.hsc.board), weight: 2 },
     { name: 'HSC: Roll Number', filled: !!s(p.hsc.rollNumber), weight: 2 },
-    { name: 'HSC: Result (GPA)', filled: !!s(p.hsc.gpa), weight: 2 },
+    { name: 'HSC: Result (GPA)', filled: educationResult(p.hsc).state === 'recorded', weight: 2 },
     { name: 'HSC: Passing Year', filled: !!s(p.hsc.passingYear), weight: 1 },
-    { name: 'Graduation: Degree & University', filled: !!s(p.graduation.subjectDegree) && !!s(p.graduation.universityInstitute), weight: 3 },
-    { name: 'Graduation: Result (CGPA)', filled: !!s(p.graduation.gpa) || !!p.graduation.appearedStatus, weight: 2 },
-    { name: 'Graduation: Passing Year', filled: !!s(p.graduation.passingYear), weight: 1 },
   ];
+  if (p.hasGraduation) {
+    const result = educationResult(p.graduation);
+    checks.push(
+      { name: 'Graduation: Degree & University', filled: !!s(p.graduation.subjectDegree) && !!s(p.graduation.universityInstitute), weight: 3 },
+      { name: 'Graduation: Result (CGPA)', filled: result.state === 'recorded' || result.state === 'pending', weight: 2 },
+      { name: 'Graduation: Passing Year', filled: !!s(p.graduation.passingYear), weight: 1 },
+    );
+  }
 
   let totalWeight = 0;
   let earnedWeight = 0;
@@ -674,6 +692,7 @@ export function calculateProfileScore(rawProfile: UserProfile): {
 
 // Export Profile to JSON
 export async function exportProfileData(encrypted = false, password?: string): Promise<string> {
+  if (encrypted && !password?.trim()) throw new Error('PASSWORD_REQUIRED');
   const profiles = await getAllProfiles();
   const exportPayload = {
     appName: 'JobFill BD',
@@ -712,14 +731,14 @@ export async function importProfileData(fileContent: string, password?: string):
 
   let profilesToImport: UserProfile[] = [];
 
-  if (parsed.isEncrypted && parsed.payload) {
+  if (parsed?.isEncrypted === true) {
     if (!password) throw new Error('PASSWORD_REQUIRED');
     const decrypted = await decryptData(parsed.payload, password);
     const inner = JSON.parse(decrypted);
     profilesToImport = inner.profiles || [];
-  } else if (parsed.profiles && Array.isArray(parsed.profiles)) {
+  } else if (Array.isArray(parsed?.profiles)) {
     profilesToImport = parsed.profiles;
-  } else if (parsed.personal && parsed.ssc) {
+  } else if (parsed?.personal && parsed.ssc) {
     // Single profile exported directly
     profilesToImport = [parsed as UserProfile];
   } else {
@@ -767,6 +786,7 @@ export async function importProfileData(fileContent: string, password?: string):
 
 // Delete Local Private Vault & User Activity ONLY (preserves public cached job circulars)
 export async function deleteLocalUserData(): Promise<void> {
+  await (await import('../cv/cv-repository')).CvRepository.clearAll();
   await DocumentRepository.clearAllDocuments();
   await ProfileRepository.clearAllLocalProfileStores();
   await BookmarkRepository.clearAll();
@@ -779,6 +799,9 @@ export async function deleteLocalUserData(): Promise<void> {
     STORAGE_KEY_SECURITY,
     STORAGE_KEY_ENCRYPTED_VAULT,
     STORAGE_KEY_HISTORY,
+    firebaseProfileOwnerKey,
+    firebaseBackupStatusKey,
+    firebaseProfileChangedKey,
   ]);
   lockVault();
 }
@@ -814,6 +837,7 @@ export async function getVaultDashboardMetrics(): Promise<{
 
 // Purge all profiles, documents, and Job Circular Hub records
 export async function purgeAllData(): Promise<void> {
+  await (await import('../cv/cv-repository')).CvRepository.clearAll();
   await DocumentRepository.clearAllDocuments();
   await ProfileRepository.clearAllLocalProfileStores();
   await JobRepository.clearAll();

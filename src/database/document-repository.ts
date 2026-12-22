@@ -16,6 +16,7 @@ import {
   decryptDataWithKey,
 } from '../security/encryption';
 import { KeyManager } from '../security/key-manager';
+import { notifyFileBackupChange } from '../cloud/firebase-config';
 import { VaultManager } from '../security/vault-manager';
 import { DocumentCategory, DocumentMetadata } from '../types/profile';
 
@@ -213,7 +214,8 @@ export class DocumentRepository {
       fileName: string;
       mimeType: string;
       dataUrl: string;
-    }
+    },
+    restoring = false
   ): Promise<DocumentMetadata> {
     const docId = doc.documentId || doc.id || `doc_${doc.profileId}_${doc.documentType || doc.type || 'other'}_${Date.now()}`;
     const docType = doc.documentType || doc.type || 'other';
@@ -300,6 +302,7 @@ export class DocumentRepository {
       saveToFallbackStore(recordToPersist);
     }
 
+    if (!restoring) await notifyFileBackupChange();
     return {
       documentId: docId,
       documentType: docType,
@@ -472,6 +475,7 @@ export class DocumentRepository {
       validityNotes: validityNotes?.trim() || undefined,
     };
     await this.putRawRecord(updated);
+    await notifyFileBackupChange();
     return {
       documentId: updated.documentId || updated.id,
       documentType: updated.documentType || updated.type,
@@ -548,6 +552,7 @@ export class DocumentRepository {
       // Safe fallback
     }
     removeFromFallbackStore(id);
+    await notifyFileBackupChange();
   }
 
   private static async getAllRawRecords(): Promise<StoredDocumentItem[]> {

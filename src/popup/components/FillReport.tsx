@@ -11,6 +11,7 @@ export interface FillReportData {
   confirmationRequired?: number;
   failed: number;
   imagesAttached?: number;
+  manualCaptchaSelector?: string;
   completenessReport?: FieldCompletenessEntry[];
 }
 
@@ -152,10 +153,17 @@ export const FillReport: React.FC<FillReportProps> = ({
 
       <div className="bg-slate-50 rounded-lg p-2 text-[11px] text-slate-600 flex items-start gap-1.5 leading-relaxed">
         <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-        <span>
-          <strong>Safety Note:</strong> JobFill BD never clicks Final Submit or CAPTCHA. Please inspect the inputs before submitting.
-        </span>
+        <span>Review the filled fields before submitting.</span>
       </div>
+      {report.manualCaptchaSelector && (
+        <button
+          type="button"
+          onClick={() => handleFieldClick(report.manualCaptchaSelector!)}
+          className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs font-semibold text-amber-900 hover:bg-amber-100"
+        >
+          Go to CAPTCHA to enter it manually
+        </button>
+      )}
 
       <div className="flex items-center gap-2 pt-1">
         <button

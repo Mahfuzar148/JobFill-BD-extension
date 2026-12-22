@@ -4,6 +4,7 @@
 
 import { JobRepository } from '../database/job-repository';
 import { ApplicationRepository } from '../database/application-repository';
+import { activeCandidateId } from '../database/candidate-store';
 import { getNextDailyDigestTimeUtc } from '../notifications/daily-digest';
 import { ApplicationTrackerRecord } from '../types/job.types';
 
@@ -20,6 +21,8 @@ export class JobAlarmManager {
 
   public static async scheduleFeePaymentReminder(record: ApplicationTrackerRecord): Promise<void> {
     if (typeof chrome === 'undefined' || !chrome.alarms) return;
+    // Candidate reminders handle fees without exposing applicant details on the desktop.
+    if (await activeCandidateId()) return;
     const alarmName = this.getFeeAlarmName(record.jobId);
     await chrome.alarms.clear(alarmName);
 
@@ -66,6 +69,7 @@ export class JobAlarmManager {
       }
     }
 
+    if (await activeCandidateId()) return;
     const apps = await ApplicationRepository.getAll();
     for (const app of apps) {
       if (

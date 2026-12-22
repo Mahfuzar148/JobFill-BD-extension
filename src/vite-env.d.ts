@@ -14,3 +14,7 @@ declare const __JOBFILL_STORE_CLEAN__: boolean | undefined;
  * while preserving Google Chrome compatibility and local-first architecture.
  */
 declare const __JOBFILL_CLOUD_SYNC_DISABLED__: boolean | undefined;
+
+declare const __JOBFILL_FIREBASE_BACKUP_ENABLED__: boolean | undefined;
+declare const __JOBFILL_FIREBASE_FACEBOOK_ENABLED__: boolean | undefined;
+declare const __JOBFILL_FIREBASE_PHONE_SMS_ENABLED__: boolean | undefined;

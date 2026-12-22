@@ -8,6 +8,7 @@ describe('Phase 6 — Real Dashboard Counters & Student/Job-Seeker Unified Stats
     const profile = structuredClone(sampleDemoProfile);
     const stats = computeRealDashboardStats(profile, [], [], []);
     expect(stats).toEqual({
+      recommendations: [],
       totalActiveJobs: 0,
       matchingJobsCount: 0,
       bookmarkedJobsCount: 0,

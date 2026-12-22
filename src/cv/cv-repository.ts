@@ -1,8 +1,9 @@
 // JobFill BD - Local-First Multi-Version CV Builder Repository
 // Uses IndexedDB STORES.CV_DOCUMENTS (v9) with non-destructive localStorage envelope fallback.
-// Never fabricates qualifications or transmits CV contents externally.
+// Saved versions are eligible for optional encrypted file backup.
 
 import { IndexedDBManager, STORES } from '../database/indexeddb';
+import { notifyFileBackupChange } from '../cloud/firebase-config';
 import type { UserProfile } from '../types/profile';
 
 const CV_LOCAL_FALLBACK_KEY = 'jobfill_cv_documents_v1';
@@ -272,10 +273,10 @@ export class CvRepository {
     return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  public static async save(doc: CvDocumentRecord): Promise<CvDocumentRecord> {
+  public static async save(doc: CvDocumentRecord, restoring = false): Promise<CvDocumentRecord> {
     const updated: CvDocumentRecord = {
       ...doc,
-      updatedAt: new Date().toISOString(),
+      updatedAt: restoring ? doc.updatedAt : new Date().toISOString(),
     };
     if (typeof indexedDB !== 'undefined') {
       try {
@@ -289,8 +290,10 @@ export class CvRepository {
               req.onerror = () => reject(req.error);
             })
         );
+        if (!restoring) await notifyFileBackupChange();
         return updated;
-      } catch {
+      } catch (error) {
+        if (restoring) throw error;
         // Fallback
       }
     }
@@ -317,6 +320,7 @@ export class CvRepository {
               req.onerror = () => reject(req.error);
             })
         );
+        await notifyFileBackupChange();
         return;
       } catch {
         // Fallback

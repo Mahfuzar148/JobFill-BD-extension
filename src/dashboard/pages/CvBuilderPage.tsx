@@ -11,6 +11,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { firebaseBackupEnabled } from '../../cloud/firebase-config';
 import { UserProfile } from '../../types/profile';
 import { getDocumentsByProfile, StoredDocument } from '../../services/indexedDB';
 import {
@@ -21,8 +22,12 @@ import {
   createCvDraftFromProfile,
 } from '../../cv/cv-repository';
 import { buildAtsCvHtml } from '../../cv/cv-renderer';
+import { JobRepository } from '../../jobs/database/job-repository';
+import type { NormalizedJobCircular } from '../../jobs/types/job.types';
+import { jobCv } from '../../cv/job-cv';
 
 interface CvBuilderPageProps {
+  initialJobId?: string | null;
   profile: UserProfile;
   showToast: (msg: string) => void;
 }
@@ -41,7 +46,7 @@ const SECTION_KEYS: Array<{ key: keyof CvSectionVisibility; en: string; bn: stri
   { key: 'references', en: 'References', bn: 'রেফারেন্স' },
 ];
 
-export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast }) => {
+export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast, initialJobId }) => {
   const { language } = useApp();
   const bn = language === 'bn';
 
@@ -52,6 +57,12 @@ export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast
   const [photoUrl, setPhotoUrl] = useState('');
   const [sigUrl, setSigUrl] = useState('');
   const [saving, setSaving] = useState(false);
+  const [jobs, setJobs] = useState<NormalizedJobCircular[]>([]);
+  const [target, setTarget] = useState(initialJobId || '');
+  const [query, setQuery] = useState('');
+  const job = jobs.find(j => j.id === target);
+  const choices = jobs.filter(j => (j.organization + ' ' + j.jobTitle).toLowerCase().includes(query.toLowerCase())).slice(0, 75);
+  if (job && !choices.includes(job)) choices.unshift(job);
 
   const loadVersions = useCallback(async () => {
     const list = await CvRepository.getAll(profile.id);
@@ -64,6 +75,7 @@ export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast
   }, [profile, bn]);
 
   useEffect(() => {
+    void JobRepository.getAllJobs().then(list => setJobs(list.filter(j => j.status !== 'expired'))).catch(() => {});
     void loadVersions();
     getDocumentsByProfile(profile.id)
       .then((docs: StoredDocument[]) => {
@@ -193,6 +205,31 @@ export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast
         </div>
       </div>
 
+      <section className="space-y-3 rounded-xl border border-emerald-200 bg-white p-4 text-xs dark:border-emerald-900 dark:bg-slate-900">
+        <h2 className="text-sm font-bold">{bn ? 'পদ অনুযায়ী সিভি' : 'Tailor a CV to a job'}</h2>
+        <p>{bn ? 'প্রোফাইলের দক্ষতাগুলোর মধ্যে বিজ্ঞপ্তিতে চাওয়া দক্ষতা আগে দেখাবে। আগের সিভি অপরিবর্তিত থাকবে।' : 'Prioritize matching profile skills in a separate version. Existing CVs stay unchanged.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <input className="min-w-0 rounded border bg-transparent p-2" aria-label="Find a job" placeholder={bn ? 'পদ বা প্রতিষ্ঠান খুঁজুন' : 'Search title or employer'}
+            value={query} onChange={e => { setQuery(e.target.value); setTarget(''); }} />
+          <select className="min-w-0 max-w-full flex-1 rounded border p-2 dark:bg-slate-800" aria-label="Target job" value={target} onChange={e => setTarget(e.target.value)}>
+            <option value="">{bn ? 'পদ নির্বাচন করুন' : 'Choose a job'}</option>
+            {choices.map(j => <option key={j.id} value={j.id}>{j.jobTitle} · {j.organization}</option>)}
+          </select>
+          <button type="button" disabled={!job || saving} className="rounded bg-emerald-700 px-3 py-2 font-bold text-white disabled:opacity-50" onClick={async () => {
+            if (!job || saving) return;
+            setSaving(true);
+            try {
+              const { draft, relevant } = jobCv(profile, job, activeCv.language);
+              const saved = await CvRepository.save(draft);
+              setVersions(await CvRepository.getAll(profile.id));
+              setActiveCv(saved);
+              showToast(bn ? 'নতুন সিভি সেভ হয়েছে। মিলেছে ' + relevant.length + 'টি দক্ষতা।' : 'New CV saved · ' + relevant.length + ' matching skills');
+            } catch { showToast(bn ? 'সিভি সেভ হয়নি' : 'Could not save the CV'); }
+            finally { setSaving(false); }
+          }}>{bn ? 'নতুন ভার্সন তৈরি' : 'Create tailored version'}</button>
+        </div>
+      </section>
+
       {/* Privacy & Saved Versions Row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
@@ -230,7 +267,7 @@ export const CvBuilderPage: React.FC<CvBuilderPageProps> = ({ profile, showToast
 
         <div className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[11px]">
           <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>Local-Only Processing • Never Sent Externally</span>
+          <span>{firebaseBackupEnabled ? 'Saved CVs can be included in encrypted backup' : 'Local-Only Processing • Never Sent Externally'}</span>
         </div>
       </div>
 

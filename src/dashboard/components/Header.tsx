@@ -61,6 +61,7 @@ const TAB_BREADCRUMBS: Record<DashboardTab, { en: string; bn: string }> = {
   history: { en: 'Automation / Application History', bn: 'অটোমেশন / আবেদনের হিস্ট্রি' },
   preferences: { en: 'Preferences / Special & Cadre Choices', bn: 'পছন্দ / বিশেষ তথ্য ও পছন্দক্রম' },
   security: { en: 'System / Security & Encrypted Vault', bn: 'সিস্টেম / নিরাপত্তা ও এনক্রিপ্টেড ভল্ট' },
+  backup: { en: 'Account / Sign in & Backup', bn: 'অ্যাকাউন্ট / সাইন ইন ও ব্যাকআপ' },
   settings: { en: 'System / Settings & Configuration', bn: 'সিস্টেম / সেটিংস ও কনফিগারেশন' },
   help: { en: 'System / Help & User Guide', bn: 'সিস্টেম / সাহায্য ও ব্যবহার সহায়িকা' },
 };
@@ -125,16 +126,16 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Left: Breadcrumbs & Active Profile Selector */}
       <div className="flex items-center gap-4">
         {/* Breadcrumb path */}
-        <div className="hidden lg:flex flex-col">
-          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+        <div className="hidden xl:flex flex-col max-w-[210px]">
+          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider whitespace-nowrap">
             JobFill BD Navigation
           </span>
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+          <span title={language === 'bn' ? breadcrumb.bn : breadcrumb.en} className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
             {language === 'bn' ? breadcrumb.bn : breadcrumb.en}
           </span>
         </div>
 
-        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden lg:block" />
+        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden xl:block" />
 
         {/* Profile Switcher */}
         <div className="flex items-center gap-2">
@@ -175,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Middle: Live Profile Field Quick-Jump Search */}
-      <div className="hidden md:flex items-center relative max-w-xs w-full mx-4">
+      <div className="hidden lg:flex items-center relative min-w-0 max-w-xs flex-1 mx-4">
         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
         <input
           type="text"
@@ -243,7 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3 whitespace-nowrap">
         {/* Language Switcher */}
         <button
           type="button"
@@ -275,7 +276,7 @@ export const Header: React.FC<HeaderProps> = ({
           href="test-pages/petrobangla-form.html"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden xl:flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-petro-700 dark:hover:text-emerald-400 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
+          className="hidden 2xl:flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-petro-700 dark:hover:text-emerald-400 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
         >
           <ExternalLink className="w-3.5 h-3.5" />
           <span>Mock Forms</span>

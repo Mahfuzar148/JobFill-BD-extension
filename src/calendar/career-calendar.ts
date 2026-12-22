@@ -4,6 +4,7 @@
 // with deterministic sourceRefId deduplication.
 
 import { IndexedDBManager, STORES } from '../database/indexeddb';
+import { activeCandidateId } from '../jobs/database/candidate-store';
 import type { NormalizedJobCircular, ApplicationTrackerRecord } from '../jobs/types/job.types';
 import type { DocumentMetadata } from '../types/profile';
 
@@ -22,6 +23,7 @@ export type CalendarEventKind =
   | 'custom_reminder';
 
 export interface CalendarEventRecord {
+  profileId?: string;
   id: string;
   title: string;
   date: string; // YYYY-MM-DD in Asia/Dhaka
@@ -71,6 +73,26 @@ function normalizeIsoDate(raw?: string | number | null): string | null {
 
 export class CalendarRepository {
   public static async getAll(): Promise<CalendarEventRecord[]> {
+    const profileId = await activeCandidateId();
+    return (await this.readAll()).filter(ev => ev.profileId === profileId);
+  }
+
+  static async unassigned() {
+    if (!await activeCandidateId()) return [];
+    return (await this.readAll()).filter(ev => !ev.profileId);
+  }
+
+  static async assign(id: string, profileId: string) {
+    const assign = async () => {
+      const item = (await this.unassigned()).find(ev => ev.id === id);
+      if (!item || !profileId || await activeCandidateId() !== profileId) throw new Error('Cannot assign event.');
+      await this.persist({ ...item, profileId });
+    };
+    if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request('jobfill-assign', assign);
+    await assign();
+  }
+
+  private static async readAll(): Promise<CalendarEventRecord[]> {
     if (typeof indexedDB !== 'undefined') {
       try {
         const list = await IndexedDBManager.executeTransaction<CalendarEventRecord[]>(
@@ -109,7 +131,10 @@ export class CalendarRepository {
     const normalizedDate = normalizeIsoDate(input.date);
     if (!normalizedDate) throw new Error('Valid YYYY-MM-DD date is required.');
 
-    const existing = await this.getAll();
+    const profileId = await activeCandidateId();
+    const existing = (await this.readAll()).filter(ev => ev.profileId === profileId);
+    if (input.id && !existing.some(ev => ev.id === input.id)) throw new Error('Event not found for this profile.');
+    if (input.profileId && input.profileId !== profileId) throw new Error('Active candidate changed.');
     const dup = existing.find(
       (ev) =>
         ev.id !== input.id &&
@@ -124,6 +149,7 @@ export class CalendarRepository {
     const now = new Date().toISOString();
     const prev = input.id ? existing.find((e) => e.id === input.id) : undefined;
     const record: CalendarEventRecord = {
+      profileId,
       id: input.id || `cal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       title: input.title.trim(),
       date: normalizedDate,
@@ -138,7 +164,10 @@ export class CalendarRepository {
       createdAt: prev?.createdAt || now,
       updatedAt: now,
     };
+    return this.persist(record);
+  }
 
+  private static async persist(record: CalendarEventRecord) {
     if (typeof indexedDB !== 'undefined') {
       try {
         await IndexedDBManager.executeTransaction(STORES.CALENDAR_EVENTS, 'readwrite', (store) =>
@@ -154,13 +183,14 @@ export class CalendarRepository {
       }
     }
     if (typeof localStorage !== 'undefined') {
-      const next = existing.filter((e) => e.id !== record.id).concat(record);
+      const next = (await this.readAll()).filter((e) => e.id !== record.id).concat(record);
       localStorage.setItem(CALENDAR_FALLBACK_KEY, JSON.stringify(next));
     }
     return record;
   }
 
   public static async remove(id: string): Promise<void> {
+    if (!(await this.getAll()).some(ev => ev.id === id)) return;
     if (typeof indexedDB !== 'undefined') {
       try {
         await IndexedDBManager.executeTransaction(STORES.CALENDAR_EVENTS, 'readwrite', (store) =>
@@ -176,7 +206,7 @@ export class CalendarRepository {
       }
     }
     if (typeof localStorage !== 'undefined') {
-      const existing = await this.getAll();
+      const existing = await this.readAll();
       localStorage.setItem(
         CALENDAR_FALLBACK_KEY,
         JSON.stringify(existing.filter((e) => e.id !== id))

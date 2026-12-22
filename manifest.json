@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobFill BD",
-  "version": "2.0.1",
+  "version": "2.2.0",
   "description": "Smart job application autofill and job circular discovery assistant for Bangladesh.",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self';"

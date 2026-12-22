@@ -9,6 +9,7 @@ import { ValueNormalizer } from '../intelligence/value-normalizer';
 import { ControlHandlerRouter, SelectHandler } from '../handlers';
 
 export interface FillPlanItem {
+  isIdentityPresence?: boolean;
   id: string;
   element: HTMLElement;
   selector: string;

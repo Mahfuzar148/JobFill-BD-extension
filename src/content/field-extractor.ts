@@ -31,6 +31,13 @@ export interface FieldEvidence {
 }
 
 export class FieldExtractor {
+  public static isCaptchaInput(el: HTMLInputElement): boolean {
+    if (el.type !== 'text' && el.type !== 'number' && el.type !== 'tel') return false;
+    const labels = Array.from(el.labels || [], (label) => label.textContent).join(' ');
+    const signature = `${el.name} ${el.id} ${el.placeholder} ${el.getAttribute('aria-label') || ''} ${labels}`;
+    return /captcha|\b(?:validation|val)[_\s-]?code\b/i.test(signature);
+  }
+
   // Checks if an element is a prohibited/unsafe field
   public static isSafeEditableField(el: HTMLElement): boolean {
     if (el.closest('[id^="jobfill-"], [data-jobfill-ext], .jobfill-modal, .jobfill-floating-widget')) {
@@ -57,7 +64,7 @@ export class FieldExtractor {
     const signature = `${name} ${id} ${placeholder} ${ariaLabel}`;
 
     // Exclude CAPTCHA & OTP
-    if (signature.includes('captcha') || signature.includes('otp') || signature.includes('security_code') || signature.includes('verification_code')) {
+    if ((el instanceof HTMLInputElement && this.isCaptchaInput(el)) || signature.includes('captcha') || signature.includes('otp') || signature.includes('security_code') || signature.includes('verification_code')) {
       return false;
     }
 

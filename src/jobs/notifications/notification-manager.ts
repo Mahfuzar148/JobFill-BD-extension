@@ -51,6 +51,8 @@ export class NotificationManager {
     };
 
     await JobNotificationRepository.add(record);
+    // Candidate alerts stay in the private inbox. The desktop scheduler sends a redacted summary.
+    if (record.profileId && ['exam_reminder', 'admit_card_alert', 'result_alert'].includes(record.type)) return record;
 
     if (typeof chrome !== 'undefined' && chrome.notifications?.create) {
       try {

@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Sidebar, DashboardTab } from './components/Sidebar';
+import { UnassignedRecords } from './components/UnassignedRecords';
+import { activeCandidateKey } from '../jobs/database/candidate-store';
 import { Header } from './components/Header';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AppProvider, useApp } from './context/AppContext';
+import { listenForFirebaseBackupChanges } from '../cloud/firebase-backup-listener';
 
 // Profile Pages
 import { OverviewPage } from './pages/OverviewPage';
@@ -30,7 +33,8 @@ import { ApplicationHistoryPage } from './pages/ApplicationHistoryPage';
 
 // Preferences & System Pages
 import { PreferencesPage } from './pages/PreferencesPage';
-import { SecurityPage } from './pages/SecurityPage';
+import { SecurityPage, CloudBackupSection } from './pages/SecurityPage';
+import { firebaseBackupEnabled } from '../cloud/firebase-config';
 import { SettingsPage } from './pages/SettingsPage';
 import { HelpSupportPage } from './pages/HelpSupportPage';
 
@@ -50,7 +54,7 @@ import { ApplicationTrackerRecord } from '../jobs/types/job.types';
 import { DAY_MS } from '../jobs/services/deadline-parser';
 
 import { UserProfile } from '../types/profile';
-import { createEmptyProfile, sampleDemoProfile } from '../types/defaults';
+import { createEmptyProfile } from '../types/defaults';
 import {
   getAllProfiles,
   getActiveProfile,
@@ -96,6 +100,7 @@ const VALID_TABS: DashboardTab[] = [
   'history',
   'preferences',
   'security',
+  ...(firebaseBackupEnabled ? ['backup' as const] : []),
   'settings',
   'help',
 ];
@@ -114,21 +119,35 @@ function parseInitialDashboardRoute(): { tab: DashboardTab; jobId: string | null
   }
 }
 
-const DashboardContent: React.FC = () => {
+const DashboardContent: React.FC<{ signedBackIn?: boolean }> = ({ signedBackIn }) => {
   const { showOnboarding, setShowOnboarding, toast, showToast, language } = useApp();
   const initialRoute = parseInitialDashboardRoute();
-  const [activeTab, setActiveTab] = useState<DashboardTab>(initialRoute.tab);
+  const [activeTab, setActiveTab] = useState<DashboardTab>(signedBackIn ? 'overview' : initialRoute.tab);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const main = React.useRef<HTMLElement>(null);
+  const focusField = React.useRef<string>();
+  React.useLayoutEffect(() => {
+    if (main.current) main.current.scrollTop = 0;
+    if (focusField.current) {
+      const field = document.getElementById(focusField.current);
+      focusField.current = undefined;
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [activeTab]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(initialRoute.jobId);
   const [pendingJobFilters, setPendingJobFilters] = useState<any>(null);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [closingSoonCount, setClosingSoonCount] = useState(0);
   const [trackerRecords, setTrackerRecords] = useState<ApplicationTrackerRecord[]>([]);
-  const initialDefaultProfiles: UserProfile[] = (typeof __JOBFILL_STORE_CLEAN__ !== 'undefined' && __JOBFILL_STORE_CLEAN__)
-    ? [createEmptyProfile('My Job Profile')]
-    : [sampleDemoProfile];
+  const statsRequest = React.useRef(0);
+  const [initialDefaultProfiles] = useState(() => [createEmptyProfile('My Job Profile')]);
   const [profiles, setProfiles] = useState<UserProfile[]>(initialDefaultProfiles);
   const [currentProfile, setCurrentProfile] = useState<UserProfile>(initialDefaultProfiles[0]);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [candidateChanged, setCandidateChanged] = useState(false);
+  const dirty = React.useRef(false);
+  dirty.current = hasUnsavedChanges;
   const [isSaving, setIsSaving] = useState(false);
 
   // Security Lock
@@ -137,7 +156,14 @@ const DashboardContent: React.FC = () => {
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
 
+  useEffect(() => {
+    if (!isLocked && typeof __JOBFILL_FIREBASE_BACKUP_ENABLED__ !== 'undefined' && __JOBFILL_FIREBASE_BACKUP_ENABLED__) {
+      return listenForFirebaseBackupChanges();
+    }
+  }, [isLocked]);
+
   const refreshJobHubStats = async () => {
+    const request = ++statsRequest.current;
     try {
       const [unread, jobs, apps] = await Promise.all([
         JobNotificationRepository.getUnreadCount(),
@@ -152,6 +178,7 @@ const DashboardContent: React.FC = () => {
           j.deadlineAt > now &&
           j.deadlineAt - now <= 7 * DAY_MS
       ).length;
+      if (request !== statsRequest.current) return;
       setUnreadNotifCount(unread);
       setClosingSoonCount(soon);
       setTrackerRecords(apps);
@@ -162,12 +189,12 @@ const DashboardContent: React.FC = () => {
 
   useEffect(() => {
     initApp();
-    refreshJobHubStats();
 
     // Listen for navigation messages from desktop notifications or popup
     const msgListener = (msg: any) => {
       if (msg?.action === 'NAVIGATE_DASHBOARD_TAB' && msg?.payload?.tab) {
         if (VALID_TABS.includes(msg.payload.tab)) {
+          setPendingJobFilters(null);
           setActiveTab(msg.payload.tab);
         }
         if (msg.payload.jobId) {
@@ -247,6 +274,8 @@ const DashboardContent: React.FC = () => {
             : `⚠️ Encrypted Vault Error: ${msg}`
         );
       }
+    } finally {
+      setLoadingProfile(false);
     }
   };
 
@@ -283,6 +312,31 @@ const DashboardContent: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (loadingProfile || isLocked) return;
+    setCandidateChanged(false);
+    setTrackerRecords([]);
+    void refreshJobHubStats();
+    if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+    const changed: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+      const id = changes[activeCandidateKey]?.newValue;
+      if (area !== 'local' || !id) return;
+      if (id === currentProfile.id) {
+        setCandidateChanged(false);
+        void refreshJobHubStats();
+        return;
+      }
+      // Pause actions for the old candidate until outstanding edits are resolved.
+      statsRequest.current++;
+      setTrackerRecords([]);
+      setSelectedJobId(null);
+      if (dirty.current) setCandidateChanged(true);
+      else void refreshData();
+    };
+    chrome.storage.onChanged.addListener(changed);
+    return () => chrome.storage.onChanged.removeListener(changed);
+  }, [currentProfile.id, loadingProfile, isLocked]);
+
   const handleSelectProfile = async (id: string) => {
     if (hasUnsavedChanges) {
       const ok = confirm(
@@ -294,6 +348,8 @@ const DashboardContent: React.FC = () => {
     }
     const found = profiles.find((p) => p.id === id);
     if (found) {
+      setTrackerRecords([]);
+      setSelectedJobId(null);
       await setActiveProfileId(found.id);
       setCurrentProfile(found);
       setHasUnsavedChanges(false);
@@ -309,6 +365,10 @@ const DashboardContent: React.FC = () => {
   };
 
   const handleCreateProfile = async () => {
+    if (isSaving) return;
+    if (hasUnsavedChanges && !confirm(language === 'bn'
+      ? 'বর্তমান প্রোফাইলের সেভ না করা পরিবর্তন বাদ দিয়ে নতুন প্রোফাইল তৈরি করবেন?'
+      : 'Discard unsaved changes and create a new profile?')) return;
     const name = prompt(
       language === 'bn' ? 'নতুন প্রার্থীর প্রোফাইলের নাম লিখুন:' : 'Enter new profile name:',
       'Candidate Profile'
@@ -316,10 +376,12 @@ const DashboardContent: React.FC = () => {
     if (!name) return;
 
     const newProf = createEmptyProfile(name);
-    const updated = [...profiles, newProf];
+    const updated = [...await getAllProfiles(), newProf];
     await saveAllProfiles(updated);
     await setActiveProfileId(newProf.id);
     setProfiles(updated);
+    setTrackerRecords([]);
+    setSelectedJobId(null);
     setCurrentProfile(newProf);
     setHasUnsavedChanges(false);
 
@@ -411,6 +473,7 @@ const DashboardContent: React.FC = () => {
   };
 
   const score = calculateProfileScore(currentProfile);
+  if (loadingProfile) return <p role="status" className="p-6">{language === 'bn' ? 'প্রোফাইল খুলছে…' : 'Loading your profile…'}</p>;
 
   if (isLocked) {
     return (
@@ -451,12 +514,29 @@ const DashboardContent: React.FC = () => {
     );
   }
 
+  if (candidateChanged && hasUnsavedChanges) {
+    const bn = language === 'bn';
+    return <main className="mx-auto mt-20 max-w-lg space-y-4 rounded-xl border bg-white p-6 text-slate-900 dark:bg-slate-900 dark:text-white">
+      <h2 className="font-bold">{bn ? 'অন্য ট্যাবে প্রার্থী বদলেছে' : 'Candidate changed in another tab'}</h2>
+      <p>{currentProfile.personal.applicantNameEn || currentProfile.profileName} · {bn ? 'পরিবর্তন সেভ করা হয়নি।' : 'You have unsaved changes.'}</p>
+      <div className="flex flex-wrap gap-3 text-sm">
+        <button disabled={isSaving} onClick={handleSave} className="rounded-lg bg-emerald-700 px-4 py-2 text-white">
+          {bn ? 'সেভ করে এই প্রার্থীকে সক্রিয় রাখুন' : 'Save and keep this candidate active'}
+        </button>
+        <button disabled={isSaving} onClick={() => void refreshData()} className="rounded-lg border px-4 py-2">
+          {bn ? 'পরিবর্তন বাদ দিয়ে প্রার্থী বদলান' : 'Discard changes and switch'}
+        </button>
+      </div>
+    </main>;
+  }
+
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Sidebar Navigation */}
       <Sidebar
         activeTab={activeTab}
         onSelectTab={(tab) => {
+          setPendingJobFilters(null);
           setActiveTab(tab);
           if (tab !== 'circulars' && tab !== 'search') setSelectedJobId(null);
           refreshJobHubStats();
@@ -471,6 +551,7 @@ const DashboardContent: React.FC = () => {
         <Header
           activeTab={activeTab}
           onNavigateTab={(tab) => {
+            setPendingJobFilters(null);
             setActiveTab(tab);
             if (tab !== 'circulars' && tab !== 'search') setSelectedJobId(null);
             refreshJobHubStats();
@@ -487,18 +568,17 @@ const DashboardContent: React.FC = () => {
           onLockVault={handleManualLock}
         />
 
-        <main className="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto">
+        <main key={currentProfile.id} ref={main} className="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto">
           {/* Overview */}
           {activeTab === 'overview' && (
-            <OverviewPage
+            <OverviewPage key={currentProfile.id} unsaved={hasUnsavedChanges}
               profile={currentProfile}
-              onNavigateTab={(tab: any, filterOptions?: any) => {
+              onNavigateTab={(tab: any, filterOptions?: any, focus?: string, jobId?: string) => {
+                focusField.current = focus;
                 const targetTab = tab === 'jobs' ? 'circulars' : tab;
                 setActiveTab(targetTab);
-                if (filterOptions) {
-                  setPendingJobFilters(filterOptions);
-                }
-                if (targetTab !== 'circulars' && targetTab !== 'search') setSelectedJobId(null);
+                setPendingJobFilters(filterOptions ?? null);
+                setSelectedJobId(jobId ?? null);
                 refreshJobHubStats();
               }}
               onChangeProfile={(p) => {
@@ -538,6 +618,7 @@ const DashboardContent: React.FC = () => {
           )}
           {activeTab === 'readiness' && (
             <ApplicationReadinessPage
+              initialJobId={selectedJobId}
               profile={currentProfile}
               onNavigateTab={setActiveTab}
             />
@@ -587,11 +668,14 @@ const DashboardContent: React.FC = () => {
             />
           )}
           {activeTab === 'tracker' && (
+            <UnassignedRecords profile={currentProfile} bn={language === 'bn'} refresh={refreshJobHubStats} />
+          )}
+          {activeTab === 'tracker' && (
             <ApplicationTracker
-              records={trackerRecords}
+              records={trackerRecords.filter(record => !record.profileId || record.profileId === currentProfile.id)}
               language={language}
               onUpdateRecord={async (rec) => {
-                await ApplicationRepository.upsert(rec);
+                await ApplicationRepository.upsert({ ...rec, profileId: currentProfile.id });
                 await JobAlarmManager.scheduleFeePaymentReminder(rec);
                 if (
                   [
@@ -689,7 +773,7 @@ const DashboardContent: React.FC = () => {
             />
           )}
           {activeTab === 'cv_builder' && (
-            <CvBuilderPage profile={currentProfile} showToast={showToast} />
+            <CvBuilderPage profile={currentProfile} initialJobId={selectedJobId} showToast={showToast} />
           )}
           {activeTab === 'credentials' && (
             <CredentialVaultPage showToast={showToast} />
@@ -716,9 +800,19 @@ const DashboardContent: React.FC = () => {
               }}
             />
           )}
+          {activeTab === 'backup' && firebaseBackupEnabled && (
+            <CloudBackupSection onDataReset={refreshData} hasUnsavedChanges={hasUnsavedChanges}
+              onViewProfile={message => {
+                if (message) showToast(message);
+                localStorage.setItem('jobfill_onboarded', 'true');
+                setShowOnboarding(false);
+                setActiveTab('overview');
+              }} />
+          )}
           {activeTab === 'security' && (
             <SecurityPage
               showToast={showToast}
+              hasUnsavedChanges={hasUnsavedChanges}
               onDataReset={refreshData}
               onLockVault={handleManualLock}
               onProtectionChanged={setIsVaultProtected}
@@ -734,7 +828,8 @@ const DashboardContent: React.FC = () => {
       </div>
 
       {/* Onboarding Wizard Modal */}
-      {showOnboarding && <OnboardingModal />}
+      {showOnboarding && activeTab !== 'backup' && <OnboardingModal activeProfile={currentProfile}
+        onSaved={refreshData} onRestore={firebaseBackupEnabled ? () => setActiveTab('backup') : undefined} />}
 
       {/* Floating Global Toast Notification */}
       {toast && (
@@ -747,10 +842,16 @@ const DashboardContent: React.FC = () => {
   );
 };
 
+const ProfileOwnerGate = firebaseBackupEnabled ? React.lazy(() => import('./components/ProfileOwnerGate')) : null;
+
 export const DashboardApp: React.FC = () => {
+  const content = (signedBackIn = false) => (
+    <AppProvider loadProfiles={false}><DashboardContent signedBackIn={signedBackIn} /></AppProvider>
+  );
+  if (!ProfileOwnerGate) return content();
   return (
-    <AppProvider>
-      <DashboardContent />
-    </AppProvider>
+    <React.Suspense fallback={<p role="status" className="p-6">Loading JobFill BD…</p>}>
+      <ProfileOwnerGate>{content}</ProfileOwnerGate>
+    </React.Suspense>
   );
 };

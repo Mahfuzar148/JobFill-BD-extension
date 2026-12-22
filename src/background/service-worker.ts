@@ -6,11 +6,17 @@ import { MessageRouter } from './message-router';
 import { TabManager } from './tab-manager';
 import { clearAllTabToolbarDismissals, clearTabToolbarDismissal } from './toolbar-state';
 import { JobAlarmManager } from '../jobs/background/alarm-manager';
+import { candidateAlarm, installCandidateReminders } from '../jobs/background/candidate-reminders';
 import { JobCheckService } from '../jobs/background/job-check-service';
 import { JobRepository } from '../jobs/database/job-repository';
 import { isExcludedSiteUrl } from '../security/site-policy';
+import { listenForFirebaseBackupChanges } from '../cloud/firebase-backup-listener';
 
 async function openDashboardForNotification(notificationId: string): Promise<void> {
+  if (notificationId === candidateAlarm) {
+    await TabManager.openOrFocusDashboard('overview');
+    return;
+  }
   const routes = await JobRepository.getNotificationRouteMap();
   const route = routes[notificationId];
   if (route) {
@@ -22,6 +28,7 @@ async function openDashboardForNotification(notificationId: string): Promise<voi
 
 export function initServiceWorker() {
   if (typeof chrome === 'undefined' || !chrome.runtime) return;
+  if (typeof __JOBFILL_FIREBASE_BACKUP_ENABLED__ !== 'undefined' && __JOBFILL_FIREBASE_BACKUP_ENABLED__) listenForFirebaseBackupChanges(true);
 
   chrome.runtime.onInstalled.addListener((details) => {
     console.log('JobFill BD Extension initialized:', details.reason);
@@ -52,11 +59,13 @@ export function initServiceWorker() {
   }
 
   // Ensure alarms exist whenever MV3 Service Worker wakes up
+  installCandidateReminders();
   JobAlarmManager.ensureAlarms().catch(() => {});
 
   // Chrome Alarms listener (Daily Job Digest + Single Deadline Scheduler)
   if (chrome.alarms && chrome.alarms.onAlarm) {
     chrome.alarms.onAlarm.addListener((alarm) => {
+      if (alarm.name === candidateAlarm) return;
       JobCheckService.handleAlarmEvent(alarm.name).catch((err) =>
         console.warn('JobFill BD alarm handler error:', err)
       );
