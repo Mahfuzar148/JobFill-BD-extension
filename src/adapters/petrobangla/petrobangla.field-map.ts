@@ -123,8 +123,8 @@ export const PETROBANGLA_FIELD_MAPS: PetroBanglaFieldRule[] = [
   },
   {
     canonicalKey: 'applicant.departmentalStatus',
-    fieldNames: ['departmental_status', 'dept_status', 'sel_departmental'],
-    fieldIds: ['departmental_status', 'dept_status', 'sel_departmental'],
+    fieldNames: ['departmental_status', 'dept_status', 'dep_status', 'department_status', 'sel_departmental', 'sel_dep_status', 'sel_dept_status'],
+    fieldIds: ['departmental_status', 'dept_status', 'dep_status', 'department_status', 'sel_departmental', 'sel_dep_status', 'sel_dept_status'],
     labelKeywords: ['Departmental Status', 'বিভাগীয় প্রার্থীর ধরন'],
     sectionHint: 'personal',
     inputType: 'select',

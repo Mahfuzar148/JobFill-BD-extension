@@ -2,11 +2,14 @@
 
 import { STORES } from '../../database/indexeddb';
 import { BookmarkRecord } from '../types/job.types';
-import { SharedStoreCrud } from './job-repository';
+import { CandidateStore } from './candidate-store';
 
-const bookmarkCrud = new SharedStoreCrud<BookmarkRecord>(STORES.BOOKMARKS, 'jobId');
+const bookmarkCrud = new CandidateStore<BookmarkRecord>(STORES.BOOKMARKS, 'jobId');
 
 export class BookmarkRepository {
+  static unassigned() { return bookmarkCrud.unassigned(); }
+  static assign(id: string, profileId: string) { return bookmarkCrud.assign(id, profileId); }
+
   public static async getAll(): Promise<BookmarkRecord[]> {
     const list = await bookmarkCrud.getAll();
     return list.sort((a, b) => b.savedAt - a.savedAt);

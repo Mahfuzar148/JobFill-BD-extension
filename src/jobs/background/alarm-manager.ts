@@ -4,6 +4,7 @@
 
 import { JobRepository } from '../database/job-repository';
 import { ApplicationRepository } from '../database/application-repository';
+import { activeCandidateId } from '../database/candidate-store';
 import { getNextDailyDigestTimeUtc } from '../notifications/daily-digest';
 import { ApplicationTrackerRecord } from '../types/job.types';
 
@@ -20,6 +21,8 @@ export class JobAlarmManager {
 
   public static async scheduleFeePaymentReminder(record: ApplicationTrackerRecord): Promise<void> {
     if (typeof chrome === 'undefined' || !chrome.alarms) return;
+    // Candidate reminders handle fees without exposing applicant details on the desktop.
+    if (await activeCandidateId()) return;
     const alarmName = this.getFeeAlarmName(record.jobId);
     await chrome.alarms.clear(alarmName);
 
@@ -54,13 +57,19 @@ export class JobAlarmManager {
     }
 
     const state = await JobRepository.getSchedulerState();
-    if (state.nextScheduledAlarmAt && state.nextScheduledAlarmAt > Date.now()) {
-      const deadlineAlarm = await chrome.alarms.get(ALARM_DEADLINE_SCHEDULER);
-      if (!deadlineAlarm) {
-        await this.scheduleNextDeadlineAlarm(state.nextScheduledAlarmAt);
+    if (state.nextScheduledAlarmAt) {
+      if (state.nextScheduledAlarmAt <= Date.now()) {
+        // Sleep recovery: missed deadline alarm while device was asleep or inactive
+        await this.scheduleNextDeadlineAlarm(Date.now() + 5_000);
+      } else {
+        const deadlineAlarm = await chrome.alarms.get(ALARM_DEADLINE_SCHEDULER);
+        if (!deadlineAlarm) {
+          await this.scheduleNextDeadlineAlarm(state.nextScheduledAlarmAt);
+        }
       }
     }
 
+    if (await activeCandidateId()) return;
     const apps = await ApplicationRepository.getAll();
     for (const app of apps) {
       if (

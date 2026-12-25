@@ -34,6 +34,9 @@ export class UniversalPageScanner {
     } else if (adapter.id === 'bpsc') {
       organization = 'Bangladesh Public Service Commission (BPSC)';
       platform = 'BPSC Recruitment Engine';
+    } else if (adapter.id === 'bangladesh_bank') {
+      organization = 'Bangladesh Bank e-Recruitment';
+      platform = 'Bangladesh Bank / BSC';
     }
 
     return {

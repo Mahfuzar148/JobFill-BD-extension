@@ -15,11 +15,14 @@ export interface FormDetectionSummary {
 export class FormDetector {
   private static RECRUITMENT_KEYWORDS = [
     'applicant',
+    'candidate',
+    'full name',
     'father',
     'mother',
     'ssc',
     'hsc',
     'graduation',
+    'post graduation',
     'present address',
     'permanent address',
     'national id',
@@ -29,18 +32,27 @@ export class FormDetector {
     'teletalk',
     'bpsc',
     'bcs',
+    'bangladesh bank',
+    'bankers selection',
+    'iba',
+    'institute of business administration',
+    'university',
     'roll',
     'board',
     'gpa',
+    'cgpa',
     'dob',
     'date of birth',
     'mobile',
+    'email',
     'religion',
     'gender',
     'marital',
     'jobfill',
     'district',
     'upazila',
+    'resume',
+    'cv',
   ];
 
   public static analyze(doc: Document = document): FormDetectionSummary {
@@ -72,8 +84,17 @@ export class FormDetector {
       hostname.includes('teletalk.com.bd') ||
       text.includes('teletalk') ||
       text.includes('alljobs');
+    const isBangladeshBank = hostname === 'bb.org.bd' || hostname.endsWith('.bb.org.bd');
+    const isIbaOrUniversity =
+      hostname === 'iba-du.edu' ||
+      hostname.endsWith('.iba-du.edu') ||
+      hostname.endsWith('.edu.bd') ||
+      hostname.endsWith('.ac.bd') ||
+      text.includes('institute of business administration');
 
-    const hasJobForm = totalFieldsCount >= 4 && matchedKeywords >= 3;
+    const hasPassword = doc.querySelector('input[type="password"]') !== null;
+    const isLikelyLoginOnly = hasPassword && totalFieldsCount <= 4;
+    const hasJobForm = !isLikelyLoginOnly && totalFieldsCount >= 4 && matchedKeywords >= 3;
 
     return {
       hasJobForm,
@@ -81,7 +102,13 @@ export class FormDetector {
       totalFieldsCount,
       detectedSectionsCount: doc.querySelectorAll('.form-header-bar, fieldset, legend').length,
       isSupportedPlatform: isTeletalk || hostname.includes('gov.bd') || isSupportedJobPortalUrl(currentUrl),
-      platformName: isTeletalk ? 'Teletalk Bangladesh' : 'Bangladesh Government Portal',
+      platformName: isTeletalk
+        ? 'Teletalk Bangladesh'
+        : isBangladeshBank
+          ? 'Bangladesh Bank e-Recruitment'
+          : isIbaOrUniversity
+            ? 'IBA / University Recruitment Portal'
+            : 'Bangladesh Recruitment Portal',
     };
   }
 }

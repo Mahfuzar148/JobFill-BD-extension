@@ -73,6 +73,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               Examination <span className="text-red-500">*</span>
             </label>
             <select
+              id="profile-ssc"
               value={ssc.examination}
               onChange={(e) => onChangeSSC({ examination: e.target.value })}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -201,6 +202,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Result Publish Date (ফল প্রকাশের তারিখ)
+            </label>
+            <input
+              type="date"
+              value={ssc.resultPublishDate || ''}
+              onChange={(e) => onChangeSSC({ resultPublishDate: e.target.value })}
+              className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+            />
+          </div>
         </div>
       </div>
 
@@ -224,6 +237,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               Examination <span className="text-red-500">*</span>
             </label>
             <select
+              id="profile-hsc"
               value={hsc.examination}
               onChange={(e) => onChangeHSC({ examination: e.target.value })}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -351,6 +365,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Result Publish Date (ফল প্রকাশের তারিখ)
+            </label>
+            <input
+              type="date"
+              value={hsc.resultPublishDate || ''}
+              onChange={(e) => onChangeHSC({ resultPublishDate: e.target.value })}
+              className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+            />
+          </div>
         </div>
       </div>
 
@@ -384,6 +410,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 Examination / Degree <span className="text-red-500">*</span>
               </label>
               <select
+                id="profile-graduation"
                 value={grad.examination}
                 onChange={(e) => onChangeGrad({ examination: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -510,6 +537,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Result Publish Date (ফল প্রকাশের তারিখ)
+              </label>
+              <input
+                type="date"
+                value={grad.resultPublishDate || ''}
+                onChange={(e) => onChangeGrad({ resultPublishDate: e.target.value })}
+                className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+              />
+            </div>
           </div>
         )}
       </div>
@@ -544,6 +583,7 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 Examination / Degree
               </label>
               <select
+                id="profile-masters"
                 value={mas.examination}
                 onChange={(e) => onChangeMasters({ examination: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
@@ -623,6 +663,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 onChange={(e) => onChangeMasters({ passingYear: e.target.value })}
                 placeholder="2023"
                 maxLength={4}
+                className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Result Publish Date (ফল প্রকাশের তারিখ)
+              </label>
+              <input
+                type="date"
+                value={mas.resultPublishDate || ''}
+                onChange={(e) => onChangeMasters({ resultPublishDate: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
               />
             </div>

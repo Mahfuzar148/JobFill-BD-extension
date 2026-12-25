@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { firebaseBackupEnabled } from '../../cloud/firebase-config';
 import {
   getGeneralSettings,
   saveGeneralSettings,
@@ -37,7 +38,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
   const [settings, setSettings] = useState<AppGeneralSettings>(DEFAULT_GENERAL_SETTINGS);
   const [isExporting, setIsExporting] = useState(false);
   const [exportPassword, setExportPassword] = useState('');
-  const [encryptExport, setEncryptExport] = useState(false);
+  const [encryptExport, setEncryptExport] = useState(true);
   const [showExportModal, setShowExportModal] = useState(false);
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
       a.click();
       URL.revokeObjectURL(url);
       setShowExportModal(false);
+      setExportPassword('');
       showToast(language === 'bn' ? '📥 ব্যাকআপ ফাইল ডাউনলোড সম্পন্ন হয়েছে!' : '📥 Backup file downloaded!');
     } catch (e: any) {
       alert('Export failed: ' + e.message);
@@ -85,7 +87,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
       const content = event.target?.result as string;
       try {
         let password = '';
-        if (content.includes('"isEncrypted":true')) {
+        if (JSON.parse(content)?.isEncrypted === true) {
           password = prompt(
             language === 'bn'
               ? 'এই ব্যাকআপ ফাইলটি এনক্রিপ্টেড। আনলক পাসওয়ার্ড দিন:'
@@ -135,6 +137,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
     );
     if (confirm2 !== 'RESET') return;
 
+    if (firebaseBackupEnabled) await (await import('../../cloud/firebase-profile-backup')).signOutOfProfileBackup();
     await purgeAllData();
     MappingRepository.clear();
     showToast(language === 'bn' ? '🗑️ এক্সটেনশনের সকল তথ্য সম্পূর্ণ মুছে ফেলা হয়েছে।' : '🗑️ All extension data purged.');
@@ -388,8 +391,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
             </div>
             <p className="text-[11px] text-slate-500">
               {language === 'bn'
-                ? 'আপনার সকল প্রোফাইলের তথ্য JSON ফাইলে সেভ করে অন্য পিসিতে নিতে পারেন।'
-                : 'Save complete profile database to a secure JSON file.'}
+                ? 'Extension আনইনস্টল করার আগে পাসওয়ার্ডসহ ব্যাকআপ ফাইলটি Downloads বা আপনার ব্যক্তিগত ড্রাইভে রাখুন।'
+                : 'Before uninstalling, save an encrypted copy of your profiles in Downloads or on your personal drive.'}
             </p>
             <button
               onClick={() => setShowExportModal(true)}
@@ -495,7 +498,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ showToast, onDataRes
               <button
                 type="button"
                 onClick={handleExportJSON}
-                disabled={isExporting || (encryptExport && !exportPassword)}
+                disabled={isExporting || (encryptExport && !exportPassword.trim())}
                 className="px-4 py-2 text-xs font-bold bg-petro-600 hover:bg-petro-700 text-white rounded-lg shadow-sm disabled:opacity-50"
               >
                 {isExporting ? 'তৈরি হচ্ছে...' : 'ডাউনলোড করুন (Download)'}

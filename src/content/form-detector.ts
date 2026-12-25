@@ -13,25 +13,47 @@ export interface DetectedFormInfo {
 export class FormDetector {
   private static APP_KEYWORDS = [
     'applicant',
+    'candidate',
+    'full name',
+    'first name',
+    'last name',
     'father',
     'mother',
     'ssc',
     'hsc',
     'graduation',
+    'post graduation',
     'education',
+    'cgpa',
+    'gpa',
+    'university',
+    'degree',
+    'passing year',
+    'board',
     'present address',
     'permanent address',
     'national id',
     'nid',
     'birth registration',
     'date of birth',
+    'gender',
     'religion',
     'marital status',
+    'mobile',
+    'email',
+    'resume',
+    'cv',
+    'experience',
     'petrobangla',
     'bogmc',
     'teletalk',
     'bpsc',
     'bcs',
+    'non-cadre',
+    'bangladesh bank',
+    'bankers selection',
+    'iba',
+    'institute of business administration',
     'আবেদনকারী',
     'পিতা',
     'মাতা',
@@ -64,8 +86,12 @@ export class FormDetector {
       const inputs = form.querySelectorAll('input:not([type="hidden"]), select, textarea');
       const totalFieldsCount = inputs.length;
 
+      // Never treat small login/password forms as job application forms
+      const hasPassword = form.querySelector('input[type="password"]') !== null;
+      const isLikelyLoginOnly = hasPassword && totalFieldsCount <= 4;
+
       // An application form typically matches at least 2 keywords and has at least 3 editable fields
-      const isGovernmentApplication = matchedKeywords.length >= 2 && totalFieldsCount >= 3;
+      const isGovernmentApplication = !isLikelyLoginOnly && matchedKeywords.length >= 2 && totalFieldsCount >= 3;
 
       results.push({
         formElement: form,

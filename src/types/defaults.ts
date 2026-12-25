@@ -1,10 +1,10 @@
 import { UserProfile } from './profile';
 
-export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
+export const createEmptyProfile = (name = 'Default Profile', createdAt = new Date().toISOString()): UserProfile => ({
   id: 'profile_' + Date.now().toString(36),
   profileName: name,
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
+  createdAt,
+  updatedAt: createdAt,
   personal: {
     applicantNameEn: '',
     applicantNameBn: '',
@@ -27,7 +27,7 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     confirmMobile: '',
     email: '',
     quota: '',
-    departmentalStatus: 'No',
+    departmentalStatus: 'Not Applicable',
     employmentStatus: 'Unemployed',
   },
   address: {
@@ -68,6 +68,7 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     gpa: '',
     gpaScale: '5.00',
     passingYear: '',
+    resultPublishDate: '',
   },
   hsc: {
     examination: 'HSC',
@@ -80,6 +81,7 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     gpa: '',
     gpaScale: '5.00',
     passingYear: '',
+    resultPublishDate: '',
   },
   hasGraduation: true,
   graduation: {
@@ -99,6 +101,7 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     appearedStatus: false,
     examStartDate: '',
     examEndDate: '',
+    resultPublishDate: '',
   },
   hasMasters: false,
   masters: {
@@ -118,6 +121,7 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     appearedStatus: false,
     examStartDate: '',
     examEndDate: '',
+    resultPublishDate: '',
   },
   additionalQualifications: [],
   hasJobExperience: false,
@@ -163,6 +167,23 @@ export const createEmptyProfile = (name = 'Default Profile'): UserProfile => ({
     },
   ],
   documents: [],
+  careerProfile: {
+    educationLevel: '',
+    departmentOrSubject: '',
+    passingYear: '',
+    gpaOrCgpa: '',
+    skills: [],
+    languages: [],
+    projects: [],
+    achievements: [],
+    careerInterests: [],
+    preferredJobCategories: [],
+    preferredLocations: [],
+    internshipPreference: false,
+    expectedSalaryNote: '',
+    careerGoals: [],
+  },
+  customFields: [],
 });
 
 export const sampleDemoProfile: UserProfile =
@@ -193,7 +214,7 @@ export const sampleDemoProfile: UserProfile =
     confirmMobile: '01712345678',
     email: 'applicant.demo@example.com',
     quota: 'General',
-    departmentalStatus: 'No',
+    departmentalStatus: 'Not Applicable',
     employmentStatus: 'Private',
   },
   address: {
@@ -212,10 +233,10 @@ export const sampleDemoProfile: UserProfile =
     },
     permanent: {
       careOf: 'Md. Abdur Rahim',
-      village: 'Rampur',
-      road: 'Main Road',
-      house: 'Rahim Villa',
-      flat: '',
+      village: 'Kaderabad Housing',
+      road: 'Road No. 04',
+      house: 'House No. 12/A',
+      flat: 'Flat 4B',
       division: 'Dhaka',
       district: 'Dhaka',
       upazila: 'Mohammadpur',

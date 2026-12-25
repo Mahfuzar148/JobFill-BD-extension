@@ -1,5 +1,7 @@
 # JobFill BD — Smart Bangladesh Government Job Application Assistant
 
+[Version 2.2.0 · বাংলা আপডেট গাইড, ব্যাকআপ ও পুনরুদ্ধার](docs/JOBFILL_BD_2.2.0.md) · [Previous dashboard audit](docs/JOBFILL_BD_AUDIT_2.1.3.md)
+
 > A privacy-first, intelligent Chrome Extension (Manifest V3) designed to securely store job applicant credentials and automatically, accurately populate Bangladesh Government recruitment portals (PetroBangla, Teletalk, BPSC, Ministries, Autonomous Bodies).
 
 ![JobFill BD Banner](https://img.shields.io/badge/Manifest-V3-16a34a?style=for-the-badge&logo=googlechrome)
@@ -19,7 +21,7 @@
 - **Smart Dropdown & Dependent Dropdown Matching:** Normalized Bengali-English equivalents (Dhaka = ঢাকা, Male = পুরুষ, Single = Unmarried) and Cascading selections (Division -> District -> Upazila).
 - **In-Page Interactive Assistant:** Floating non-intrusive widget on job application pages with an interactive Review & Approval modal.
 - **Strict Safety Guarantee:** Never clicks Submit, Final Submit, Pay Now, or irreversible actions; warns before autofilling sensitive fields on unencrypted `http://` sites.
-- **Local-First Encrypted Vault:** Profiles and documents are stored locally inside IndexedDB encrypted via Web Crypto AES-256-GCM (non-extractable device key or optional PBKDF2-SHA256 Master Password). Optional Supabase cloud sync is disabled by default and uploads only E2EE `profiles_bundle` ciphertext (documents stay local-only in v2.0.0).
+- **Encrypted profile backup** — Configured unpacked builds support Google sign-in or verified email and password. Enable encrypted Firestore backup for saved profiles and optionally include documents and CVs. Restore requires the same account and backup passphrase. The tracker, bookmarks, calendar, visit history and password vault stay local.
 - **Zero-PII Job Discovery Hub:** Checks Bangladeshi official portals & public sources via unauthenticated read-only `GET` (`credentials: 'omit'`) with strict anti-bot/CAPTCHA compliance (halting automatically and guiding manual portal verification).
 - **Meeting & Sensitive Site Exclusion:** Strictly excludes `meet.google.com`, `zoom.us`, `zoom.com`, and Google Auth/Mail/Drive/Docs at manifest and runtime levels.
 - **One Codebase, Two Stores:** Built cleanly for both **Google Chrome Web Store** (`npm run build:chrome-store`) and **Microsoft Edge Add-ons Store** (`npm run build:edge-store`).

@@ -4,10 +4,15 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import type { UserProfile } from '../../types/profile';
 import { CheckCircle, Shield, Globe, User, BookOpen, ArrowRight, ArrowLeft, Sparkles, X } from 'lucide-react';
 
-export const OnboardingModal: React.FC = () => {
-  const { showOnboarding, setShowOnboarding, language, setLanguage, activeProfile, saveCurrentProfile, showToast } = useApp();
+export const OnboardingModal: React.FC<{
+  activeProfile: UserProfile;
+  onSaved: () => Promise<void>;
+  onRestore?: () => void;
+}> = ({ activeProfile, onSaved, onRestore }) => {
+  const { showOnboarding, setShowOnboarding, language, setLanguage, saveCurrentProfile, showToast } = useApp();
   const [step, setStep] = useState(1);
   const totalSteps = 4;
 
@@ -28,6 +33,7 @@ export const OnboardingModal: React.FC = () => {
       },
     };
     await saveCurrentProfile(updated);
+    await onSaved();
     localStorage.setItem('jobfill_onboarded', 'true');
     setShowOnboarding(false);
     showToast(language === 'bn' ? '🎉 সেটআপ সম্পন্ন হয়েছে! JobFill BD-তে স্বাগতম।' : '🎉 Setup complete! Welcome to JobFill BD.');
@@ -83,6 +89,12 @@ export const OnboardingModal: React.FC = () => {
                   ? 'স্মার্ট সরকারি চাকরি আবেদন সহকারী। একবার তথ্য সেভ করুন, আর PetroBangla, Teletalk বা BPSC ফর্মে স্বয়ংক্রিয়ভাবে পূরণ করুন।'
                   : 'Smart Bangladesh Government Job Application Assistant. Save your profile once, and autofill across PetroBangla, Teletalk & BPSC forms.'}
               </p>
+              {onRestore && <button type="button" onClick={onRestore}
+                className="rounded-lg bg-emerald-700 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-800 cursor-pointer">
+                {language === 'bn'
+                  ? 'আগের তথ্য আছে? Google / Facebook / Gmail দিয়ে Sign In করে ফিরিয়ে আনুন'
+                  : 'Already have a backup? Sign in with Google, Facebook or Gmail'}
+              </button>}
               <div className="pt-4 flex justify-center gap-4">
                 <button
                   type="button"
@@ -168,7 +180,13 @@ export const OnboardingModal: React.FC = () => {
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 space-y-2.5 leading-relaxed">
                 <div className="flex items-start gap-2">
                   <CheckCircle size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Local-First Profile Vault:</strong> আপনার ব্যক্তিগত প্রোফাইল, শিক্ষাগত তথ্য ও ডকুমেন্ট কেবল আপনার নিজস্ব ব্রাউজারে AES-256-GCM এনক্রিপশনে সংরক্ষিত থাকে। পাবলিক জব সার্কুলার আপডেট পেতে ইন্টারনেট সংযোগ প্রয়োজন (শুধু পঠনযোগ্য GET রিকোয়েস্ট, কোনো ব্যক্তিগত তথ্য ছাড়া)।</span>
+                  <span>{language === 'bn'
+                    ? 'প্রোফাইল এই ব্রাউজারে সেভ হয়। নতুন চাকরির বিজ্ঞপ্তি দেখতে ইন্টারনেট লাগে।'
+                    : 'Profiles are saved in this browser. New job listings require internet access.'}
+                    {onRestore && (language === 'bn'
+                      ? ' ব্যাকআপ চালু করলে এনক্রিপ্ট করা কপি Firebase-এ সেভ হয়।'
+                      : ' Optional backup saves an encrypted copy to Firebase.')}
+                  </span>
                 </div>
                 <div className="flex items-start gap-2">
                   <CheckCircle size={16} className="text-emerald-600 shrink-0 mt-0.5" />
@@ -228,13 +246,27 @@ export const OnboardingModal: React.FC = () => {
               Next <ArrowRight size={14} />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition"
-            >
-              Get Started <Sparkles size={14} />
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {onRestore && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleFinish();
+                    onRestore();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-xs font-bold transition cursor-pointer"
+                >
+                  {language === 'bn' ? 'সেভ করে ক্লাউড ব্যাকআপ চালু করুন' : 'Save & Connect Cloud Backup'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleFinish}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition cursor-pointer"
+              >
+                Get Started <Sparkles size={14} />
+              </button>
+            </div>
           )}
         </div>
       </div>

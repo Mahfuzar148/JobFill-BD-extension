@@ -3,6 +3,7 @@
 // Absolutely zero personal applicant data is ever stored in mapping memory.
 
 import { LearnedMappingRecord, FieldFingerprint, computeFingerprintKey } from '../intelligence/mapping-memory';
+import { notifyCloudBackupChange } from '../cloud/firebase-config';
 
 const STORAGE_KEY = 'jobfill_adaptive_mapping_memory';
 
@@ -100,6 +101,7 @@ export class MappingRepository {
       } else if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
       }
+      void notifyCloudBackupChange(false);
     } catch (e) {
       console.warn('JobFill BD: Failed to persist adaptive mapping memory', e);
     }

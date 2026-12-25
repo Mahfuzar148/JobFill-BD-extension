@@ -61,17 +61,23 @@ export class DocumentUploader {
   } {
     let previewObserved = false;
     let errorMessage: string | undefined;
+    const ownerDoc = field.element?.ownerDocument || document;
+    const docsToQuery = ownerDoc !== document ? [ownerDoc, document] : [document];
 
     for (const sel of field.previewSelectors) {
       try {
-        const img = document.querySelector<HTMLImageElement>(sel);
-        if (img && img.src && (img.src.startsWith('blob:') || img.src.startsWith('data:image/'))) {
-          const style = window.getComputedStyle(img);
-          if (style.display !== 'none' && style.visibility !== 'hidden') {
-            previewObserved = true;
-            break;
+        for (const docTarget of docsToQuery) {
+          const img = docTarget.querySelector<HTMLImageElement>(sel);
+          if (img && img.src && (img.src.startsWith('blob:') || img.src.startsWith('data:image/'))) {
+            const win = docTarget.defaultView || window;
+            const style = win.getComputedStyle(img);
+            if (style.display !== 'none' && style.visibility !== 'hidden') {
+              previewObserved = true;
+              break;
+            }
           }
         }
+        if (previewObserved) break;
       } catch {
         // Ignore invalid selectors
       }
@@ -79,30 +85,34 @@ export class DocumentUploader {
 
     for (const errSel of field.errorSelectors) {
       try {
-        const errEl = document.querySelector<HTMLElement>(errSel);
-        if (errEl) {
-          const style = window.getComputedStyle(errEl);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const text = (errEl.textContent || '').trim();
-          const lower = text.toLowerCase();
-          if (
-            text &&
-            (lower.includes('error') ||
-              lower.includes('invalid') ||
-              lower.includes('exceed') ||
-              lower.includes('must be') ||
-              lower.includes('required') ||
-              lower.includes('failed') ||
-              lower.includes('not allowed') ||
-              lower.includes('rejected') ||
-              lower.includes('সঠিক') ||
-              lower.includes('ব্যর্থ') ||
-              lower.includes('বেশি'))
-          ) {
-            errorMessage = text;
-            break;
+        for (const docTarget of docsToQuery) {
+          const errEl = docTarget.querySelector<HTMLElement>(errSel);
+          if (errEl) {
+            const win = docTarget.defaultView || window;
+            const style = win.getComputedStyle(errEl);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            const text = (errEl.textContent || '').trim();
+            const lower = text.toLowerCase();
+            if (
+              text &&
+              (lower.includes('error') ||
+                lower.includes('invalid') ||
+                lower.includes('exceed') ||
+                lower.includes('must be') ||
+                lower.includes('required') ||
+                lower.includes('failed') ||
+                lower.includes('not allowed') ||
+                lower.includes('rejected') ||
+                lower.includes('সঠিক') ||
+                lower.includes('ব্যর্থ') ||
+                lower.includes('বেশি'))
+            ) {
+              errorMessage = text;
+              break;
+            }
           }
         }
+        if (errorMessage) break;
       } catch {
         // Ignore invalid selectors
       }
@@ -121,7 +131,7 @@ export class DocumentUploader {
   ): Promise<DocumentUploadExecutionResult> {
     const fileInput = field.element;
 
-    if (!fileInput || !document.body.contains(fileInput)) {
+    if (!fileInput || (!fileInput.isConnected && !(fileInput.ownerDocument?.body || document.body).contains(fileInput))) {
       return {
         documentType: field.documentType,
         selector: field.selector,
@@ -194,8 +204,9 @@ export class DocumentUploader {
         fileInput.files = dt.files;
         assigned = Boolean(fileInput.files && fileInput.files.length > 0);
       } catch {
-        // Fallback descriptor for strict wrappers
-        const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
+        // Fallback descriptor for strict wrappers (cross-realm safe for same-origin iframes)
+        const InputCtor = fileInput.ownerDocument?.defaultView?.HTMLInputElement || HTMLInputElement;
+        const desc = Object.getOwnPropertyDescriptor(InputCtor.prototype, 'files');
         if (desc && desc.set) {
           desc.set.call(fileInput, dt.files);
           assigned = Boolean(fileInput.files && fileInput.files.length > 0);
@@ -222,8 +233,32 @@ export class DocumentUploader {
         tracker.setValue('');
       }
 
-      fileInput.dispatchEvent(new Event('input', { bubbles: true }));
-      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      // Dispatch comprehensive event sequence for React, Vue, jQuery, inline onchange, and plain DOM
+      fileInput.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+      fileInput.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+      fileInput.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+
+      // Trigger inline onchange if defined on the element
+      if (typeof (fileInput as any).onchange === 'function') {
+        try {
+          (fileInput as any).onchange.call(fileInput, new Event('change'));
+        } catch {
+          // ignore site script exceptions
+        }
+      }
+
+      // Trigger jQuery change event if host page (or same-origin iframe window) utilizes jQuery
+      try {
+        const win = (fileInput.ownerDocument?.defaultView || window) as any;
+        const jq = win.$ || win.jQuery || (window as any).$ || (window as any).jQuery;
+        if (jq && typeof jq(fileInput).trigger === 'function') {
+          jq(fileInput).trigger('change');
+        }
+      } catch {
+        // safe fallback
+      }
+
+      fileInput.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
 
       // Allow host scripts/FileReader/React handlers time to validate and render preview
       await new Promise((r) => setTimeout(r, 150));

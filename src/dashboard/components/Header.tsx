@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Save,
   Plus,
@@ -11,11 +11,13 @@ import {
   Languages,
   Check,
   ArrowRight,
+  CloudUpload,
 } from 'lucide-react';
 import { UserProfile } from '../../types/profile';
 import { useApp } from '../context/AppContext';
 import { DashboardTab } from './Sidebar';
 import { ProfileFieldSearchEntry, searchProfileFields } from '../data/field-search-index';
+import { firebaseBackupEnabled, firebaseBackupStatusKey } from '../../cloud/firebase-config';
 
 interface HeaderProps {
   activeTab: DashboardTab;
@@ -36,6 +38,13 @@ const TAB_BREADCRUMBS: Record<DashboardTab, { en: string; bn: string }> = {
   overview: { en: 'Overview / Dashboard', bn: 'সারসংক্ষেপ / ড্যাশবোর্ড' },
   search: { en: 'Job Hub / Job Search Engine', bn: 'জব হাব / জব সার্চ ইঞ্জিন' },
   circulars: { en: 'Job Hub / Job Circulars', bn: 'জব হাব / চাকরির বিজ্ঞপ্তি' },
+  eligibility: { en: 'Job Hub / Eligibility Checker', bn: 'জব হাব / যোগ্যতা যাচাই' },
+  readiness: { en: 'Job Hub / Application Readiness', bn: 'জব হাব / আবেদন প্রস্তুতি যাচাই' },
+  calendar: { en: 'Job Hub / Career Calendar', bn: 'জব হাব / ক্যারিয়ার ক্যালেন্ডার' },
+  compare: { en: 'Job Hub / Job & Salary Comparison', bn: 'জব হাব / চাকরি ও বেতন তুলনা' },
+  opportunities: { en: 'Career / Scholarships & Internships', bn: 'ক্যারিয়ার / বৃত্তি ও ইন্টার্নশিপ' },
+  career_planner: { en: 'Career / Planner & Skills Gap', bn: 'ক্যারিয়ার / প্ল্যানার ও স্কিল গ্যাপ' },
+  exam_center: { en: 'Preparation / Exam & Study Center', bn: 'প্রস্তুতি / পরীক্ষা ও শব্দভাণ্ডার' },
   govt_orgs: { en: 'Job Hub / Government Organizations', bn: 'জব হাব / সরকারি প্রতিষ্ঠান ডিরেক্টরি' },
   portals: { en: 'Job Hub / Official Job Portals', bn: 'জব হাব / অফিশিয়াল জব পোর্টাল' },
   notifications: { en: 'Job Hub / Notification Center', bn: 'জব হাব / নোটিফিকেশন সেন্টার' },
@@ -47,11 +56,14 @@ const TAB_BREADCRUMBS: Record<DashboardTab, { en: string; bn: string }> = {
   additional: { en: 'Profile / Skills & Training', bn: 'প্রোফাইল / দক্ষতা ও প্রশিক্ষণ' },
   experience: { en: 'Profile / Job Experience', bn: 'প্রোফাইল / চাকরির অভিজ্ঞতা' },
   documents: { en: 'Profile / Documents & Photos', bn: 'প্রোফাইল / ছবি ও সনদপত্র' },
+  cv_builder: { en: 'Profile / Local-First CV Builder', bn: 'প্রোফাইল / লোকাল-ফার্স্ট সিভি বিল্ডার' },
+  credentials: { en: 'Security / Local Credential Vault', bn: 'সিকিউরিটি / লোকাল ক্রেডেনশিয়াল ভল্ট' },
   autofill: { en: 'Automation / Smart Auto Fill Engine', bn: 'অটোমেশন / স্মার্ট অটো-ফিল ইঞ্জিন' },
   mappings: { en: 'Automation / Saved Field Mappings', bn: 'অটোমেশন / সংরক্ষিত ম্যাপিং' },
   history: { en: 'Automation / Application History', bn: 'অটোমেশন / আবেদনের হিস্ট্রি' },
   preferences: { en: 'Preferences / Special & Cadre Choices', bn: 'পছন্দ / বিশেষ তথ্য ও পছন্দক্রম' },
   security: { en: 'System / Security & Encrypted Vault', bn: 'সিস্টেম / নিরাপত্তা ও এনক্রিপ্টেড ভল্ট' },
+  backup: { en: 'Account / Sign in & Backup', bn: 'অ্যাকাউন্ট / সাইন ইন ও ব্যাকআপ' },
   settings: { en: 'System / Settings & Configuration', bn: 'সিস্টেম / সেটিংস ও কনফিগারেশন' },
   help: { en: 'System / Help & User Guide', bn: 'সিস্টেম / সাহায্য ও ব্যবহার সহায়িকা' },
 };
@@ -72,6 +84,57 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { language, setLanguage, theme, toggleTheme, searchQuery, setSearchQuery } = useApp();
   const [searchFocused, setSearchFocused] = useState(false);
+  const [cloudAccountLabel, setCloudAccountLabel] = useState<string>('');
+  const [cloudSyncActive, setCloudSyncActive] = useState(false);
+
+  useEffect(() => {
+    if (!firebaseBackupEnabled) return;
+    let active = true;
+    let unsubscribeAuth: (() => void) | undefined;
+    const syncStatus = async (uid?: string) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const data = await chrome.storage.local.get(firebaseBackupStatusKey);
+          const status = data[firebaseBackupStatusKey];
+          if (active) setCloudSyncActive(Boolean(uid && status?.uid === uid && !status?.problem));
+        }
+      } catch {
+        if (active) setCloudSyncActive(false);
+      }
+    };
+    void (async () => {
+      try {
+        const [{ onAuthStateChanged }, { firebaseAuth }] = await Promise.all([
+          import('firebase/auth/web-extension'),
+          import('../../cloud/firebase-client'),
+        ]);
+        if (!active) return;
+        unsubscribeAuth = onAuthStateChanged(firebaseAuth, (current) => {
+          if (!active) return;
+          setCloudAccountLabel(current ? (current.email || current.displayName || 'Signed in') : '');
+          void syncStatus(current?.uid);
+        });
+      } catch {
+        // Ignore optional cloud status failure cleanly.
+      }
+    })();
+    const storageListener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes[firebaseBackupStatusKey]) {
+        const nextVal = changes[firebaseBackupStatusKey].newValue;
+        setCloudSyncActive(Boolean(nextVal?.uid && !nextVal?.problem));
+      }
+    };
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener(storageListener);
+    }
+    return () => {
+      active = false;
+      unsubscribeAuth?.();
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.removeListener(storageListener);
+      }
+    };
+  }, []);
 
   const searchResults = useMemo(() => searchProfileFields(searchQuery, 8), [searchQuery]);
 
@@ -116,16 +179,16 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Left: Breadcrumbs & Active Profile Selector */}
       <div className="flex items-center gap-4">
         {/* Breadcrumb path */}
-        <div className="hidden lg:flex flex-col">
-          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+        <div className="hidden xl:flex flex-col max-w-[210px]">
+          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider whitespace-nowrap">
             JobFill BD Navigation
           </span>
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+          <span title={language === 'bn' ? breadcrumb.bn : breadcrumb.en} className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
             {language === 'bn' ? breadcrumb.bn : breadcrumb.en}
           </span>
         </div>
 
-        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden lg:block" />
+        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden xl:block" />
 
         {/* Profile Switcher */}
         <div className="flex items-center gap-2">
@@ -166,7 +229,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Middle: Live Profile Field Quick-Jump Search */}
-      <div className="hidden md:flex items-center relative max-w-xs w-full mx-4">
+      <div className="hidden lg:flex items-center relative min-w-0 max-w-xs flex-1 mx-4">
         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
         <input
           type="text"
@@ -234,7 +297,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3 whitespace-nowrap">
         {/* Language Switcher */}
         <button
           type="button"
@@ -266,11 +329,42 @@ export const Header: React.FC<HeaderProps> = ({
           href="test-pages/petrobangla-form.html"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden xl:flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-petro-700 dark:hover:text-emerald-400 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
+          className="hidden 2xl:flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-petro-700 dark:hover:text-emerald-400 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
         >
           <ExternalLink className="w-3.5 h-3.5" />
           <span>Mock Forms</span>
         </a>
+        )}
+
+        {/* Account / Cloud Sync Pill */}
+        {firebaseBackupEnabled && onNavigateTab && (
+          <button
+            type="button"
+            onClick={() => onNavigateTab('backup')}
+            title={cloudAccountLabel || (language === 'bn' ? 'Google, Facebook বা Gmail দিয়ে সাইন ইন করুন' : 'Sign in with Google, Facebook or Gmail')}
+            className={`hidden md:flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer max-w-[165px] ${
+              cloudSyncActive
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                : cloudAccountLabel
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+            }`}
+          >
+            <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {cloudSyncActive
+                ? language === 'bn'
+                  ? 'সিঙ্ক চালু ✓'
+                  : 'Synced ✓'
+                : cloudAccountLabel
+                  ? language === 'bn'
+                    ? 'ব্যাকআপ চালু করুন'
+                    : 'Activate Sync'
+                  : language === 'bn'
+                    ? 'Sign In'
+                    : 'Sign In'}
+            </span>
+          </button>
         )}
 
         {/* Vault status & Manual Lock */}

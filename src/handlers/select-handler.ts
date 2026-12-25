@@ -26,6 +26,9 @@ export interface SelectDebugReportItem {
 
 export class SelectHandler implements ControlHandler {
   public readonly controlType = 'select';
+  private static readonly noLabels = new Set(['no', 'n', 'false', 'না', 'নেই']);
+  private static readonly notApplicableLabels = new Set(['notapplicable', 'notavailable', 'na', 'none', 'কোনটিইনয়', 'প্রযোজ্যনয়', 'প্রযোজ্যনয়']);
+  private static readonly noQuotaLabels = new Set(['general', 'nonquota', 'noquota', 'generalnonquota', 'সাধারণ']);
 
   // Global debug report registry for Examination and other critical dropdowns
   public static readonly debugReports: SelectDebugReportItem[] = [];
@@ -51,6 +54,20 @@ export class SelectHandler implements ControlHandler {
       .trim();
   }
 
+  public static isAbsenceLabel(label: string, isQuota = false): boolean {
+    const key = this.normalizeOptionKey(label);
+    return this.noLabels.has(key) || this.notApplicableLabels.has(key) || (isQuota && this.noQuotaLabels.has(key));
+  }
+
+  public static findAbsenceOption(select: HTMLSelectElement, isQuota = false): HTMLOptionElement | undefined {
+    const options = Array.from(select.options).filter((option) =>
+      option.value.trim() && !option.disabled && !option.closest('optgroup[disabled]')
+    );
+    const preferredLabels = isQuota ? this.notApplicableLabels : this.noLabels;
+    return options.find((option) => preferredLabels.has(this.normalizeOptionKey(option.text))) ??
+      options.find((option) => this.isAbsenceLabel(option.text, isQuota));
+  }
+
   // Detects if all non-placeholder options are strictly boolean Yes/No equivalents
   public static isYesNoSelect(select: HTMLSelectElement): boolean {
     if (!select || !select.options) return false;
@@ -61,7 +78,7 @@ export class SelectHandler implements ControlHandler {
     if (validOpts.length < 2 || validOpts.length > 3) return false;
 
     const yesTokens = new Set(['yes', 'y', '1', 'true', 'হ্যাঁ', 'আছে', 'have']);
-    const noTokens = new Set(['no', 'n', '0', '2', 'false', 'না', 'নেই', 'none']);
+    const noTokens = new Set(['0', '2']);
 
     let sawYes = false;
     let sawNo = false;
@@ -69,7 +86,7 @@ export class SelectHandler implements ControlHandler {
       const t = (o.text || '').trim().toLowerCase();
       const v = (o.value || '').trim().toLowerCase();
       const isYes = yesTokens.has(t) || yesTokens.has(v);
-      const isNo = noTokens.has(t) || noTokens.has(v);
+      const isNo = this.isAbsenceLabel(t) || this.isAbsenceLabel(v) || noTokens.has(v);
       if (!isYes && !isNo) return false;
       if (isYes) sawYes = true;
       if (isNo) sawNo = true;
@@ -77,16 +94,27 @@ export class SelectHandler implements ControlHandler {
     return sawYes && sawNo;
   }
 
-  // Detects if the currently selected option is merely a default placeholder (e.g. "Select", "0", "")
+  // Detects if the currently selected option is merely a default placeholder (e.g. "Select", "--Select--", "0", "-1", "")
   public isPlaceholderOption(opt: HTMLOptionElement | undefined, index: number): boolean {
-    if (!opt) return true;
-    if (index === 0 && (!opt.value || opt.value === '0' || opt.value === '-1')) return true;
+    if (!opt || opt.disabled) return true;
+    if (opt.value.trim() && SelectHandler.isAbsenceLabel(opt.text)) return false;
 
     const val = (opt.value || '').trim().toLowerCase();
     const text = (opt.text || '').trim().toLowerCase();
 
+    const optIndex = index >= 0 ? index : opt.index;
+    if (optIndex === 0 && (!val || val === '0' || val === '-1' || val === '-')) return true;
+    if (
+      optIndex === 0 &&
+      /^(?:[-–—\s]*(?:select|choose|please\s*select|নির্বাচন\s*করুন|বাছাই\s*করুন)(?:\s+(?:one|option|any))?[-–—\s]*|[-–—]{2,})$/i.test(
+        text
+      )
+    ) {
+      return true;
+    }
+
     const placeholderWords = ['select', 'choose', 'none', '--', 'নির্বাচন', 'বাছাই', 'প্রযোজ্য নয়'];
-    const isValPlaceholder = val === '' || val === '0' || val === '-1' || placeholderWords.some((w) => val === w);
+    const isValPlaceholder = val === '' || val === '0' || val === '-1' || val === '-' || placeholderWords.some((w) => val === w);
     const isTextPlaceholder = placeholderWords.some((w) => text.startsWith(w) || text === w);
 
     return isValPlaceholder && isTextPlaceholder;
@@ -96,7 +124,10 @@ export class SelectHandler implements ControlHandler {
     const select = el as HTMLSelectElement;
     if (!select || !select.options) return '';
 
-    const selectedOpt = select.selectedOptions ? select.selectedOptions[0] : select.options[select.selectedIndex];
+    const selectedOpt =
+      select.selectedIndex >= 0 && select.options[select.selectedIndex]
+        ? select.options[select.selectedIndex]
+        : select.selectedOptions?.[0];
     if (!selectedOpt || this.isPlaceholderOption(selectedOpt, select.selectedIndex)) {
       return '';
     }
@@ -108,7 +139,7 @@ export class SelectHandler implements ControlHandler {
     const select = el as HTMLSelectElement;
     if (!select || !select.options || select.selectedIndex < 0) return false;
 
-    const currentOpt = select.selectedOptions ? select.selectedOptions[0] : select.options[select.selectedIndex];
+    const currentOpt = select.options[select.selectedIndex] || select.selectedOptions?.[0];
     if (this.isPlaceholderOption(currentOpt, select.selectedIndex)) {
       return false; // Not filled yet
     }
@@ -130,6 +161,7 @@ export class SelectHandler implements ControlHandler {
     const normTarget = ValueNormalizer.cleanText(targetValue);
     const keyTarget = SelectHandler.normalizeOptionKey(targetValue);
     const englishTarget = ValueNormalizer.toEnglishNumerals(normTarget);
+    const isQuota = /quota/i.test(`${select.name} ${select.id}`);
 
     // 1. Exact case-insensitive value or text match
     for (const opt of options) {
@@ -176,7 +208,8 @@ export class SelectHandler implements ControlHandler {
     }
 
     // 4. Bilingual dictionary equivalence (Boards, Religions, Genders, Quotas, etc.)
-    for (const [, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+    for (const [group, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+      if (group === 'general_quota' && !isQuota) continue;
       const targetMatchesGroup = aliases.some(
         (a) =>
           ValueNormalizer.cleanText(a) === normTarget ||
@@ -203,26 +236,56 @@ export class SelectHandler implements ControlHandler {
       }
     }
 
+    // Quota choices can have similar wording and different eligibility criteria.
+    if (isQuota) return null;
+
     // 5. GPA / Numeric scales (e.g. "GPA 5" or "5.00" matches "GPA (out of 5)")
-    if (normTarget.includes('5') || normTarget === '5.00' || keyTarget === '500') {
-      const opt5 = options.find((o) => o.text.includes('5') || o.value.includes('5'));
+    // Guarded so years/numbers like "2015" or "2024" never accidentally match GPA scale options.
+    const isGpaKeywordTarget = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(englishTarget);
+    const isGpaScale5 =
+      /^5(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)5(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const isGpaScale4 =
+      /^4(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)4(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const matchesScaleOption = (o: HTMLOptionElement, digit: '4' | '5') => {
+      const txt = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.text));
+      const val = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.value));
+      const hasScaleWord = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(txt) || /(?:c?gpa|scale|out of)/i.test(val);
+      const exactScale = new RegExp(`^${digit}(?:\\s+0+)?$`);
+      const scaleWithDigit = new RegExp(`(?:^|\\s)${digit}(?:\\s+0+)?(?:\\s|$)`);
+      return exactScale.test(txt) || exactScale.test(val) || (hasScaleWord && (scaleWithDigit.test(txt) || scaleWithDigit.test(val)));
+    };
+    if (isGpaScale5) {
+      const opt5 = options.find((o) => matchesScaleOption(o, '5'));
       if (opt5) return opt5;
     }
-    if (normTarget.includes('4') || normTarget === '4.00' || keyTarget === '400') {
-      const opt4 = options.find((o) => o.text.includes('4') || o.value.includes('4'));
+    if (isGpaScale4) {
+      const opt4 = options.find((o) => matchesScaleOption(o, '4'));
       if (opt4) return opt4;
     }
 
-    // 6. Substring inclusion match (guarded against cross-examination mis-matches)
+    // 6. Substring inclusion match (guarded against cross-examination, short-token, gender, and polarity mismatches)
     const isExamTarget = ['ssc', 'hsc', 'dakhil', 'alim'].includes(keyTarget);
-    if (!isExamTarget) {
+    if (!isExamTarget && normTarget.length >= 3) {
+      const hasNegPolarity = (s: string) =>
+        /\b(?:non|not|unmarried)\b|\bnon(?=departmental|quota|govt|government|cadre)/i.test(s);
+      const hasGenderConflict = (a: string, b: string) =>
+        (a === 'male' && b.includes('female')) || (b === 'male' && a.includes('female'));
       for (const opt of options) {
         const normVal = ValueNormalizer.cleanText(opt.value);
         const normText = ValueNormalizer.cleanText(opt.text);
-        if (
-          (normVal && (normVal.includes(normTarget) || normTarget.includes(normVal))) ||
-          (normText && (normText.includes(normTarget) || normTarget.includes(normText)))
-        ) {
+        const valMatch =
+          normVal.length >= 3 &&
+          !hasGenderConflict(normTarget, normVal) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normVal) &&
+          (normVal.includes(normTarget) || normTarget.includes(normVal));
+        const textMatch =
+          normText.length >= 3 &&
+          !hasGenderConflict(normTarget, normText) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normText) &&
+          (normText.includes(normTarget) || normTarget.includes(normText));
+        if (valMatch || textMatch) {
           return opt;
         }
       }
@@ -281,13 +344,40 @@ export class SelectHandler implements ControlHandler {
         availableOptions: availableOpts,
         selectedOption: null,
         result: 'Profile value missing',
-        details: 'No examination or select value saved in the active user profile.',
+        details: 'PROFILE_DATA_MISSING: No examination or select value saved in the active user profile.',
       });
       return {
         success: false,
         element: select,
         status: 'Fill Failed',
-        message: 'No value found in active profile.',
+        message: 'PROFILE_DATA_MISSING: No value found in active profile.',
+        appliedValue: '',
+      };
+    }
+
+    // Bounded wait for dependent options if select currently has only placeholder/empty options
+    if (select.options.length <= 1) {
+      await SelectHandler.waitForOptions(select, select.options.length, 1200);
+    }
+
+    // Re-snapshot available options after potential async population
+    const currentOptions = Array.from(select.options).map((o) => ({ value: o.value, text: o.text }));
+
+    if (select.options.length <= 1 && this.isPlaceholderOption(select.options[0], 0)) {
+      SelectHandler.debugReports.push({
+        section: sectionName,
+        field: fieldName,
+        savedValue: proposedValue,
+        availableOptions: currentOptions,
+        selectedOption: null,
+        result: 'Dependent options not loaded',
+        details: `OPTIONS_NOT_LOADED: Dropdown options did not load within timeout (count: ${select.options.length}).`,
+      });
+      return {
+        success: false,
+        element: select,
+        status: 'Fill Failed',
+        message: `OPTIONS_NOT_LOADED: Dropdown options failed to load within timeout.`,
         appliedValue: '',
       };
     }
@@ -298,25 +388,38 @@ export class SelectHandler implements ControlHandler {
         section: sectionName,
         field: fieldName,
         savedValue: proposedValue,
-        availableOptions: availableOpts,
+        availableOptions: currentOptions,
         selectedOption: null,
         result: 'No matching option',
-        details: `Available options: ${availableOpts.map((o) => o.text).join(', ')}`,
+        details: `OPTION_NOT_FOUND: Available options: ${currentOptions.map((o) => o.text).join(', ')}`,
       });
 
       return {
         success: false,
         element: select,
         status: 'Fill Failed',
-        message: `No matching option found for "${proposedValue}" among ${select.options.length} options.`,
+        message: `OPTION_NOT_FOUND: No matching option found for "${proposedValue}" among ${select.options.length} options.`,
         appliedValue: proposedValue,
       };
     }
 
     try {
-      select.value = matchedOpt.value;
+      try {
+        const prototype = window.HTMLSelectElement?.prototype;
+        const descriptor = prototype ? Object.getOwnPropertyDescriptor(prototype, 'value') : null;
+        if (descriptor && descriptor.set) {
+          descriptor.set.call(select, matchedOpt.value);
+        } else {
+          select.value = matchedOpt.value;
+        }
+      } catch {
+        select.value = matchedOpt.value;
+      }
+
       select.selectedIndex = matchedOpt.index;
-      matchedOpt.selected = true;
+      for (const opt of Array.from(select.options)) {
+        opt.selected = opt === matchedOpt;
+      }
 
       // Dispatch standard DOM events to trigger any cascading listeners
       select.dispatchEvent(new Event('input', { bubbles: true }));
@@ -351,7 +454,7 @@ export class SelectHandler implements ControlHandler {
           success: true,
           element: select,
           status: 'Filled',
-          message: `Option "${matchedOpt.text}" successfully selected.`,
+          message: `FILLED_VERIFIED: Option "${matchedOpt.text}" successfully selected.`,
           appliedValue: matchedOpt.text || matchedOpt.value,
         };
       } else {
@@ -362,14 +465,14 @@ export class SelectHandler implements ControlHandler {
           availableOptions: availableOpts,
           selectedOption: select.value,
           result: 'Website rejected selection',
-          details: `Selection reverted by host page scripts. Expected: "${matchedOpt.text}", got: "${select.value}".`,
+          details: `FRAMEWORK_UPDATE_FAILED: Selection reverted by host page scripts. Expected: "${matchedOpt.text}", got: "${select.value}".`,
         });
 
         return {
           success: false,
           element: select,
           status: 'Fill Failed',
-          message: 'Selected dropdown option reverted by host website.',
+          message: 'FRAMEWORK_UPDATE_FAILED: Selected dropdown option reverted by host website.',
           appliedValue: select.value,
         };
       }

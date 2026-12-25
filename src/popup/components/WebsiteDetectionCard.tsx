@@ -8,6 +8,7 @@ export interface DetectionState {
   pageType?: string;
   urlHost?: string;
   message?: string;
+  scanPending?: boolean;
 }
 
 interface WebsiteDetectionCardProps {
@@ -96,6 +97,11 @@ export const WebsiteDetectionCard: React.FC<WebsiteDetectionCardProps> = ({ dete
           <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <span>Page: <strong>{detection.pageType || 'Application Form'}</strong></span>
         </div>
+        {detection.scanPending && (
+          <p className="pt-1 text-[11px] text-amber-700">
+            Form detected. Detailed field matching runs when you choose Review Fields or Auto Fill.
+          </p>
+        )}
       </div>
     </div>
   );

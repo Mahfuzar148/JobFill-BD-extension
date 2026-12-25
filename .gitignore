@@ -3,7 +3,10 @@ node_modules/
 
 # Build & Store Package Outputs
 dist/
+dev-builds/
 release/
+firebase-auth-dist/
+.firebase/
 
 # Local Environment & Secrets
 .env
@@ -24,3 +27,5 @@ coverage/
 .DS_Store
 Thumbs.db
 *.tmp
+.tmp*
+.tmp_*

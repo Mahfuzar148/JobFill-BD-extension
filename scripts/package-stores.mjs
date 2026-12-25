@@ -110,14 +110,22 @@ function readPngDimensions(filePath) {
 }
 
 function resolvePlaywrightPath() {
+  if (process.env.PLAYWRIGHT_MODULE && fs.existsSync(process.env.PLAYWRIGHT_MODULE)) {
+    return process.env.PLAYWRIGHT_MODULE;
+  }
   const require = createRequire(import.meta.url);
-  try {
-    return require.resolve('playwright');
-  } catch {
-    const npxCache = path.join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx');
-    if (fs.existsSync(npxCache)) {
-      for (const hashDir of fs.readdirSync(npxCache)) {
-        const candidate = path.join(npxCache, hashDir, 'node_modules', 'playwright', 'index.js');
+  for (const pkg of ['playwright', 'playwright-core']) {
+    try {
+      return require.resolve(pkg);
+    } catch {
+      // continue searching
+    }
+  }
+  const npxCache = path.join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx');
+  if (fs.existsSync(npxCache)) {
+    for (const hashDir of fs.readdirSync(npxCache)) {
+      for (const pkg of ['playwright', 'playwright-core']) {
+        const candidate = path.join(npxCache, hashDir, 'node_modules', pkg, 'index.js');
         if (fs.existsSync(candidate)) {
           return candidate;
         }
@@ -159,10 +167,9 @@ function auditStoreUnpacked(targetKey) {
     manifestText.includes('<all_urls>') ||
     manifestText.includes('127.0.0.1') ||
     manifestText.includes('localhost') ||
-    manifestText.includes('"tabs"') ||
-    manifestText.includes('edu.bd')
+    manifestText.includes('"tabs"')
   ) {
-    throw new Error(`${targetKey} manifest.json must not contain test-pages, localhost, 127.0.0.1, tabs, edu.bd, or <all_urls>.`);
+    throw new Error(`${targetKey} manifest.json must not contain test-pages, localhost, 127.0.0.1, tabs, or <all_urls>.`);
   }
 
   const parsedManifest = JSON.parse(manifestText);
@@ -508,21 +515,25 @@ function validateStoreAssets() {
 
 function writeSubmissionDocsAndChecksums(zipRecords) {
   fs.mkdirSync(STORE_ASSETS, { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'privacy.html'), path.join(STORE_ASSETS, 'privacy-policy.html'));
+  const privacyDoc = fs.existsSync(path.join(ROOT, 'privacy-firebase.html'))
+    ? path.join(ROOT, 'privacy-firebase.html')
+    : path.join(ROOT, 'privacy.html');
+  fs.copyFileSync(privacyDoc, path.join(STORE_ASSETS, 'privacy-policy.html'));
 
   const sharedCopy = `
 NAME: JobFill BD
-VERSION: 2.0.0
+VERSION: 2.3.0
 PUBLISHER: MR Software Studio
 SUPPORT EMAIL: mahfuzar148@gmail.com
 PRIVACY POLICY URL: https://mahfuzar148.github.io/jobfill-bd-privacy/
 PRIMARY CATEGORY: Productivity
-LOCAL-ONLY TESTING NOTE: No account required. Reviewers can create a local profile ("My Job Profile") immediately in the Dashboard and test autofill/job circulars offline or online. Across ALL v2.0.0 first-release packages (__JOBFILL_CLOUD_SYNC_DISABLED__=true), Cloud Sync and user accounts are disabled and eliminated at compile time, so all personal profiles, education/employment records, documents, bookmarks, and autofill history stay strictly local on device; public job circular retrieval requires Internet access via read-only GET requests (credentials: 'omit', zero PII).
+TESTING NOTE: No account is required to use core local autofill and circular tracking. Optional Firebase Auth (Google / Facebook / verified Gmail) enables end-to-end AES-GCM encrypted profile, photo/signature/CV, bookmark & tracker backup and restore across uninstalls.
+SEARCH KEYWORDS: JobFill BD, Bangladesh Job Autofill, Teletalk Autofill, BPSC Job Form, Bangladesh Bank Job, Govt Job Circular BD, IBA Job Application
 PERMISSION JUSTIFICATIONS:
 - storage: Saves extension preferences, vault salt/timeout metadata, and local selector fingerprints.
-- activeTab & scripting: Scans/fills forms on supported recruitment pages or custom sites explicitly permitted by the user, while strictly excluding Google Meet, Zoom, and Google Auth/Mail/Drive/Docs.
+- activeTab & scripting: Scans/fills forms on supported recruitment pages (Teletalk, BPSC, Bangladesh Bank, *.gov.bd, *.edu.bd, *.iba-du.edu, *.bdjobs.com) or custom sites explicitly permitted by the user, while strictly excluding Google Meet, Zoom, and Google Auth/Mail/Drive/Docs.
 - alarms & notifications: Runs MV3 daily circular checks and local deadline reminder notifications cleanly.
-- host_permissions & optional_host_permissions: Read-only public circular GETs (credentials: 'omit', zero PII) and explicit user-approved recruitment portal form filling (including legacy http://*.teletalk.com.bd and http://*.gov.bd portals with explicit sensitive-field HTTP warnings). Broad "tabs" ("Read your browsing history") permission and unused ".edu.bd" wildcard are intentionally omitted.
+- host_permissions & optional_host_permissions: Read-only public circular GETs, supported recruitment portal form autofill, and optional user-initiated Firebase Auth/Firestore E2EE backup. Broad "tabs" permission is omitted.
 `.trim();
 
   fs.writeFileSync(

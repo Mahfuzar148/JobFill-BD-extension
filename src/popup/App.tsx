@@ -5,18 +5,22 @@ import { AutoFillButton } from './components/AutoFillButton';
 import { FillProgress } from './components/FillProgress';
 import { FillReport, FillReportData } from './components/FillReport';
 import { UserProfile } from '../types/profile';
+import { profileIssues } from '../readiness/profile-check';
 import { createEmptyProfile } from '../types/defaults';
-import { Shield, Lock, ExternalLink, Camera, Megaphone, Bell, Search, Building2, Globe } from 'lucide-react';
+import { Shield, Lock, ExternalLink, Camera, Megaphone, Bell, Search, Building2, Globe, KeyRound, CloudUpload } from 'lucide-react';
+import { firebaseBackupEnabled, firebaseBackupStatusKey, firebaseProfileOwnerKey } from '../cloud/firebase-config';
 import { JobNotificationRepository } from '../jobs/database/notification-repository';
 import { JobRepository } from '../jobs/database/job-repository';
 import { DAY_MS } from '../jobs/services/deadline-parser';
 import { canRequestCustomPortalPermission, isExcludedSiteUrl } from '../security/site-policy';
 import { recordExtensionDiagnostic } from '../security/diagnostics';
 import { PermissionManager } from '../background/permission-manager';
+import { normalizeStrictOrigin } from '../credentials/origin-matcher';
 
 export const App: React.FC = () => {
   const [detection, setDetection] = useState<DetectionState>({ status: 'loading' });
   const [activeProfile, setActiveProfile] = useState<UserProfile>(() => createEmptyProfile('My Job Profile'));
+  const issues = profileIssues(activeProfile, true);
   const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
   const [isVaultLocked, setIsVaultLocked] = useState(false);
   const [totalDetected, setTotalDetected] = useState(0);
@@ -39,11 +43,58 @@ export const App: React.FC = () => {
   const [fillReport, setFillReport] = useState<FillReportData | null>(null);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [closingSoonCount, setClosingSoonCount] = useState(0);
+  const [loginDetected, setLoginDetected] = useState(false);
+  const [credVaultState, setCredVaultState] = useState<'ok' | 'locked' | 'uninitialized'>('uninitialized');
+  const [matchingCreds, setMatchingCreds] = useState<
+    Array<{ id: string; portalName: string; origin: string; username?: string; userId?: string; applicantId?: string }>
+  >([]);
+  const [credUnlockInput, setCredUnlockInput] = useState('');
+  const [pendingCapture, setPendingCapture] = useState<{
+    portalName: string;
+    portalUrl: string;
+    username: string;
+    password: string;
+  } | null>(null);
+  const [credFillStatus, setCredFillStatus] = useState('');
+  const [cloudUserLabel, setCloudUserLabel] = useState('');
+  const [cloudSyncActive, setCloudSyncActive] = useState(false);
 
   useEffect(() => {
     loadProfiles();
     scanActiveTab();
     loadJobHubSummary();
+    if (!firebaseBackupEnabled) return;
+    let active = true;
+    let unsubAuth: (() => void) | undefined;
+    const syncBackupBadge = (uid?: string) => {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get(firebaseBackupStatusKey, (res) => {
+          if (!active) return;
+          const st = res?.[firebaseBackupStatusKey];
+          setCloudSyncActive(Boolean(uid && st?.uid === uid && !st?.problem));
+        });
+      }
+    };
+    void (async () => {
+      try {
+        const [{ onAuthStateChanged }, { firebaseAuth }] = await Promise.all([
+          import('firebase/auth/web-extension'),
+          import('../cloud/firebase-client'),
+        ]);
+        if (!active) return;
+        unsubAuth = onAuthStateChanged(firebaseAuth, (u) => {
+          if (!active) return;
+          setCloudUserLabel(u ? (u.email || u.displayName || 'Signed in') : '');
+          syncBackupBadge(u?.uid);
+        });
+      } catch {
+        // Safe fallback when offline or Firebase unconfigured.
+      }
+    })();
+    return () => {
+      active = false;
+      unsubAuth?.();
+    };
   }, []);
 
   const loadJobHubSummary = async () => {
@@ -71,10 +122,10 @@ export const App: React.FC = () => {
     const readLocalFallback = () => {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.get(
-          ['jobfill_profiles', 'jobfill_active_profile_id', 'jobfill_security_settings'],
+          ['jobfill_profiles', 'jobfill_active_profile_id', 'jobfill_security_settings', firebaseProfileOwnerKey, firebaseBackupStatusKey],
           (res) => {
             const sec = res.jobfill_security_settings;
-            if (sec?.isPasswordProtected) {
+            if (sec?.isPasswordProtected || res[firebaseProfileOwnerKey] || res[firebaseBackupStatusKey]) {
               setIsVaultLocked(true);
               setAllProfiles([]);
               setActiveProfile(createEmptyProfile('Vault Locked'));
@@ -102,7 +153,7 @@ export const App: React.FC = () => {
           settled = true;
           readLocalFallback();
         }
-      }, 250);
+      }, 2000);
       try {
         chrome.runtime.sendMessage({ action: 'GET_ACTIVE_PROFILE_STATE' }, (stateRes) => {
           if (settled) return;
@@ -232,6 +283,27 @@ export const App: React.FC = () => {
         setNeedsHostPermission(!hasPerm);
       }
 
+      // Check for visible HTTPS login forms & strict-origin credential vault entries
+      if (tab.url && normalizeStrictOrigin(tab.url)) {
+        try {
+          const loginRes = await chrome.tabs.sendMessage(tab.id, { action: 'DETECT_LOGIN_FORM' }).catch(() => null);
+          if (loginRes?.hasLoginForm || loginRes?.hasPasswordField) {
+            setLoginDetected(true);
+          }
+          chrome.runtime?.sendMessage?.(
+            { action: 'CRED_VAULT_FIND_FOR_TAB', payload: { url: tab.url } },
+            (credRes) => {
+              if (!chrome.runtime?.lastError && credRes) {
+                setCredVaultState(credRes.status === 'ok' ? 'ok' : credRes.status === 'locked' ? 'locked' : 'uninitialized');
+                setMatchingCreds(Array.isArray(credRes.matches) ? credRes.matches : []);
+              }
+            }
+          );
+        } catch {
+          // ignore login scan errors cleanly
+        }
+      }
+
       if (response && response.status === 'ok') {
         setIsToolbarDismissed(Boolean(response.toolbarDismissed));
         if (response.hasJobForm) {
@@ -241,6 +313,7 @@ export const App: React.FC = () => {
             platform: response.platform || 'Teletalk',
             pageType: response.pageTitle || 'Application Form',
             urlHost: urlObj?.hostname || 'Web Form',
+            scanPending: Boolean(response.scanPending),
           });
           setTotalDetected(response.totalDetected || 0);
           setMatchedCount(response.matchedCount || response.totalMatchable || 0);
@@ -336,6 +409,15 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleFocusField = async (selector: string) => {
+    if (!activeTabId || typeof chrome === 'undefined' || !chrome.tabs) return;
+    try {
+      await chrome.tabs.sendMessage(activeTabId, { action: 'FOCUS_FIELD', selector });
+    } catch (err) {
+      console.warn('Could not focus field:', err);
+    }
+  };
+
   const handleReviewFields = async () => {
     if (detection.status === 'restricted' || !activeTabId || typeof chrome === 'undefined') return;
     try {
@@ -363,6 +445,121 @@ export const App: React.FC = () => {
     } else {
       window.open(`dashboard.html${suffix}`, '_blank');
     }
+  };
+
+  const handlePopupUnlockCredVault = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!credUnlockInput || typeof chrome === 'undefined') return;
+    const pw = credUnlockInput;
+    chrome.runtime.sendMessage(
+      { action: 'CRED_VAULT_UNLOCK', payload: { masterPassword: pw } },
+      (res) => {
+        setCredUnlockInput('');
+        if (chrome.runtime?.lastError || !res?.ok) {
+          setCredFillStatus(`⚠️ ${res?.error || 'Incorrect Master Password'}`);
+          return;
+        }
+        setCredFillStatus('🔓 Vault unlocked cleanly.');
+        chrome.runtime.sendMessage(
+          { action: 'CRED_VAULT_FIND_FOR_TAB', payload: { url: activeTabUrl } },
+          (findRes) => {
+            if (!chrome.runtime?.lastError && findRes) {
+              setCredVaultState(findRes.status === 'ok' ? 'ok' : findRes.status === 'locked' ? 'locked' : 'uninitialized');
+              setMatchingCreds(Array.isArray(findRes.matches) ? findRes.matches : []);
+            }
+          }
+        );
+      }
+    );
+  };
+
+  const handleExplicitCapturePrompt = async () => {
+    if (!activeTabId || typeof chrome === 'undefined') return;
+    const res = await chrome.tabs
+      .sendMessage(activeTabId, { action: 'CAPTURE_LOGIN_FORM', explicitUserInitiated: true })
+      .catch(() => null);
+    if (!res?.ok) {
+      setCredFillStatus(`⚠️ ${res?.reason || 'Type login credentials on page first.'}`);
+      return;
+    }
+    setPendingCapture({
+      portalName: res.portalName || 'Job Portal',
+      portalUrl: res.portalUrl || activeTabUrl,
+      username: res.username || '',
+      password: res.password || '',
+    });
+    setCredFillStatus('');
+  };
+
+  const handleConfirmSaveCapturedLogin = () => {
+    if (!pendingCapture || typeof chrome === 'undefined') return;
+    const capture = pendingCapture;
+    chrome.runtime.sendMessage(
+      {
+        action: 'CRED_VAULT_SAVE_MANUAL',
+        payload: {
+          portalName: capture.portalName,
+          portalUrl: capture.portalUrl,
+          username: capture.username,
+          userId: '',
+          applicantId: '',
+          password: capture.password,
+          notes: 'Saved explicitly by user from login page',
+        },
+      },
+      (res) => {
+        setPendingCapture(null);
+        if (chrome.runtime?.lastError || res?.status !== 'ok') {
+          setCredFillStatus(`⚠️ ${res?.error || 'Unlock Credential Vault before saving.'}`);
+          return;
+        }
+        setCredFillStatus('✅ Credential encrypted & saved locally.');
+        chrome.runtime.sendMessage(
+          { action: 'CRED_VAULT_FIND_FOR_TAB', payload: { url: activeTabUrl } },
+          (findRes) => {
+            if (!chrome.runtime?.lastError && findRes) {
+              setMatchingCreds(Array.isArray(findRes.matches) ? findRes.matches : []);
+            }
+          }
+        );
+      }
+    );
+  };
+
+  const handleExplicitCredentialFill = (
+    credentialId: string,
+    fillMode: 'username_only' | 'password_only' | 'both'
+  ) => {
+    if (!activeTabId || !activeTabUrl || typeof chrome === 'undefined') return;
+    chrome.runtime.sendMessage(
+      {
+        action: 'CRED_VAULT_FILL_TAB',
+        payload: {
+          tabId: activeTabId,
+          tabUrl: activeTabUrl,
+          credentialId,
+          fillMode,
+          explicitUserInitiated: true,
+        },
+      },
+      (res) => {
+        if (chrome.runtime?.lastError) {
+          setCredFillStatus('Credential fill unavailable on this tab.');
+          return;
+        }
+        if (res?.status === 'ok') {
+          setCredFillStatus(
+            fillMode === 'username_only'
+              ? '✅ Username filled cleanly.'
+              : fillMode === 'password_only'
+                ? '✅ Password filled cleanly.'
+                : '✅ Login filled upon your action.'
+          );
+        } else {
+          setCredFillStatus(`⚠️ ${res?.error || res?.result?.reason || 'Origin/Vault blocked.'}`);
+        }
+      }
+    );
   };
 
   const handleToggleFloatingToolbar = async (show: boolean) => {
@@ -413,7 +610,7 @@ export const App: React.FC = () => {
             <h1 className="font-extrabold text-sm tracking-tight leading-none flex items-center gap-1.5">
               <span>JobFill BD</span>
               <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                v2.0
+                v{typeof chrome !== 'undefined' ? chrome.runtime?.getManifest?.().version : '2.1.0'}
               </span>
             </h1>
             <p className="text-[10px] text-slate-400 mt-0.5">Smart Government Job Assistant</p>
@@ -435,6 +632,39 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {firebaseBackupEnabled && (
+        <button
+          type="button"
+          onClick={() => handleOpenDashboard('backup')}
+          className={`flex items-center gap-2.5 px-4 py-2 text-left border-b cursor-pointer ${
+            cloudSyncActive
+              ? 'text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+              : cloudUserLabel
+                ? 'text-amber-950 bg-amber-50 hover:bg-amber-100 border-amber-200'
+                : 'text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+          }`}
+        >
+          <CloudUpload className={`h-5 w-5 ${cloudUserLabel && !cloudSyncActive ? 'text-amber-700' : 'text-emerald-700'}`} />
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-bold truncate">
+              {cloudSyncActive
+                ? `Synced: ${cloudUserLabel}`
+                : cloudUserLabel
+                  ? `Signed in: ${cloudUserLabel}`
+                  : 'Google · Facebook · Gmail Sign-in'}
+            </span>
+            <span className={`block text-[11px] truncate ${cloudUserLabel && !cloudSyncActive ? 'text-amber-800' : 'text-emerald-800'}`}>
+              {cloudSyncActive
+                ? 'অটো-ব্যাকআপ চালু ✓ · আনইনস্টল হলেও তথ্য ফিরবে'
+                : cloudUserLabel
+                  ? 'ব্যাকআপ সক্রিয় বা রিস্টোর করতে ক্লিক করুন →'
+                  : 'সাইন ইন করে আগের তথ্য ফিরিয়ে আনুন ও ব্যাকআপ রাখুন'}
+            </span>
+          </span>
+          <ExternalLink className="h-4 w-4 shrink-0" />
+        </button>
+      )}
 
       {/* 2. Main Content */}
       <main className="p-3.5 space-y-3">
@@ -525,6 +755,13 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {!isVaultLocked && !isFilling && !fillReport && issues.length > 0 && (
+          <button type="button" onClick={() => handleOpenDashboard('readiness')}
+            className="w-full rounded-lg border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-900">
+            <strong>আবেদনের আগে {issues.length}টি বিষয় যাচাই করুন ↗</strong>
+            <span className="mt-1 block">{issues[0].message}</span>
+          </button>
+        )}
         {/* Filling Progress */}
         {isFilling && <FillProgress />}
 
@@ -535,6 +772,7 @@ export const App: React.FC = () => {
             onUndo={handleUndo}
             onScanAgain={scanActiveTab}
             onOpenDashboard={() => handleOpenDashboard()}
+            onFocusField={handleFocusField}
             isUndoing={isUndoing}
           />
         )}
@@ -602,26 +840,140 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {/* Strict-Origin Credential Vault Login Helper (HTTPS Only) */}
+        {(matchingCreds.length > 0 || (loginDetected && normalizeStrictOrigin(activeTabUrl))) && (
+          <div className="bg-white border border-petro-200 rounded-xl p-2.5 space-y-2 text-xs shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
+                <KeyRound className="w-3.5 h-3.5 text-petro-600" />
+                <span>Credential Vault (HTTPS)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleOpenDashboard('credentials')}
+                className="text-[10.5px] font-bold text-petro-600 hover:underline cursor-pointer"
+              >
+                Manage Vault
+              </button>
+            </div>
+
+            {credVaultState === 'locked' ? (
+              <form onSubmit={handlePopupUnlockCredVault} className="space-y-1.5">
+                <div className="flex gap-1.5">
+                  <input
+                    type="password"
+                    value={credUnlockInput}
+                    onChange={(e) => setCredUnlockInput(e.target.value)}
+                    placeholder="Master Password..."
+                    className="flex-1 text-[11px] border border-amber-300 rounded-lg px-2 py-1 bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="py-1 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                  >
+                    🔓 Unlock
+                  </button>
+                </div>
+                {matchingCreds.length > 0 && (
+                  <div className="text-[10px] text-amber-800 font-semibold">
+                    {matchingCreds.length} saved credential(s) for this HTTPS origin.
+                  </div>
+                )}
+              </form>
+            ) : (
+              <div className="space-y-2">
+                {matchingCreds.length > 0 && (
+                  <div className="space-y-1.5">
+                    {matchingCreds.slice(0, 2).map((cred) => (
+                      <div key={cred.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-800 truncate">{cred.portalName}</span>
+                          <span className="font-mono text-[10px] text-slate-500 truncate">
+                            {cred.username || cred.userId || cred.applicantId}
+                          </span>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleExplicitCredentialFill(cred.id, 'username_only')}
+                            className="flex-1 py-1 px-2 rounded bg-white border border-slate-300 hover:bg-slate-100 font-semibold text-[10.5px] cursor-pointer"
+                          >
+                            Fill User ID
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExplicitCredentialFill(cred.id, 'password_only')}
+                            className="flex-1 py-1 px-2 rounded bg-petro-600 hover:bg-petro-700 text-white font-bold text-[10.5px] cursor-pointer"
+                          >
+                            Fill Password
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {pendingCapture ? (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2 space-y-1.5 text-[10.5px]">
+                    <div className="font-bold text-emerald-900">Confirm Save Login to Local Vault?</div>
+                    <div className="text-emerald-800 truncate">
+                      {pendingCapture.portalName} • {pendingCapture.username || 'Password detected'}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmSaveCapturedLogin}
+                        className="flex-1 py-1 rounded bg-emerald-600 text-white font-bold cursor-pointer"
+                      >
+                        Confirm Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingCapture(null)}
+                        className="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-700 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  loginDetected && (
+                    <div className="text-[10.5px] text-slate-500 flex items-center justify-between gap-2">
+                      <span>HTTPS login form detected.</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleExplicitCapturePrompt()}
+                        className="font-bold text-petro-600 hover:underline cursor-pointer shrink-0"
+                      >
+                        + Save Typed Login
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
+            {credFillStatus && (
+              <div className="text-[10.5px] font-semibold text-slate-700">{credFillStatus}</div>
+            )}
+          </div>
+        )}
+
         {/* Job Circulars Hub Quick Access */}
         <div className="bg-white border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
           <button
             onClick={() => handleOpenDashboard('circulars')}
-            className="flex-1 flex items-center gap-2.5 text-left cursor-pointer group"
+            className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer group"
           >
             <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-emerald-700 transition-colors">
               <Megaphone className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-extrabold text-slate-800 group-hover:text-emerald-700 flex items-center gap-1.5">
+              <div className="text-xs font-extrabold text-slate-800 group-hover:text-emerald-700">
                 <span>Job Circulars</span>
-                {closingSoonCount > 0 && (
-                  <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                    {closingSoonCount} Closing Soon
-                  </span>
-                )}
               </div>
               <div className="text-[10.5px] text-slate-500 truncate">
-                Discover BD jobs, deadlines &amp; alerts
+                {closingSoonCount > 0 ? `${closingSoonCount} Closing Soon` : 'Deadlines & alerts'}
               </div>
             </div>
           </button>
@@ -679,6 +1031,29 @@ export const App: React.FC = () => {
             </div>
           </div>
           <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 shrink-0" />
+        </button>
+
+        {/* Password Manager & Credential Vault Quick Access */}
+        <button
+          type="button"
+          data-testid="popup-credential-vault-btn"
+          onClick={() => handleOpenDashboard('credentials')}
+          className="w-full bg-white hover:bg-petro-50/70 border border-slate-200 hover:border-petro-300 rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-xs transition-colors cursor-pointer group"
+        >
+          <div className="flex items-center gap-2 text-left">
+            <span className="w-6 h-6 rounded-lg bg-petro-100 text-petro-700 flex items-center justify-center shrink-0">
+              <KeyRound className="w-3.5 h-3.5" />
+            </span>
+            <div>
+              <span className="text-xs font-extrabold text-slate-800 group-hover:text-petro-700 block leading-tight">
+                🔑 Password Manager & Vault
+              </span>
+              <span className="text-[10px] text-slate-500 block">
+                Teletalk, BPSC, BB পোর্টালের পাসওয়ার্ড ও লগইন ভল্ট
+              </span>
+            </div>
+          </div>
+          <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-petro-600 shrink-0" />
         </button>
       </main>
 

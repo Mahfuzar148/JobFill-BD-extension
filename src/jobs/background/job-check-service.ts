@@ -7,6 +7,7 @@ import { fetchFromSources, SourceProgressEvent } from '../services/job-fetcher';
 import { deduplicateAndMergeJobs } from '../services/job-deduplicator';
 import { JobRepository } from '../database/job-repository';
 import { ApplicationRepository } from '../database/application-repository';
+import { activeCandidateId } from '../database/active-candidate';
 import { DailyDigestService, jobMatchesPreferences } from '../notifications/daily-digest';
 import { NotificationScheduler } from '../notifications/notification-scheduler';
 import { NotificationManager } from '../notifications/notification-manager';
@@ -385,6 +386,7 @@ export class JobCheckService {
     }
 
     if (alarmName.startsWith(ALARM_FEE_CHECK_PREFIX)) {
+      if (await activeCandidateId()) return false;
       const jobId = alarmName.slice(ALARM_FEE_CHECK_PREFIX.length);
       const record = await ApplicationRepository.getByJobId(jobId);
       if (
@@ -394,7 +396,7 @@ export class JobCheckService {
         record.feeDeadlineAt > Date.now()
       ) {
         const hoursLeft = Math.max(1, Math.ceil((record.feeDeadlineAt - Date.now()) / (60 * 60 * 1000)));
-        const userIdLabel = record.teletalkUserId ? `User ID: ${record.teletalkUserId}` : 'Payment Required';
+        const userIdLabel = 'Payment Required';
         if (typeof chrome !== 'undefined' && chrome.notifications?.create) {
           const notifId = `jobfill_fee_alert_${jobId}_${Date.now()}`;
           await new Promise<void>((resolve) => {

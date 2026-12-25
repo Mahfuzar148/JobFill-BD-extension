@@ -5,6 +5,7 @@
 
 import { UserProfile } from '../types/profile';
 import { setSelectValue } from './dropdownMatcher';
+import { CascadingDropdownEngine } from './cascadingDropdownEngine';
 
 export class DynamicFormHandler {
   // Prepares the form by triggering conditional reveals based on applicant's profile data
@@ -71,26 +72,6 @@ export class DynamicFormHandler {
       }
     }
 
-    // Birth Registration dropdown
-    if (profile.personal.birthReg) {
-      const bregSelect = document.querySelector<HTMLSelectElement>(
-        'select[name*="has_breg" i], select[id*="has_breg" i], select[name*="has_birth" i]'
-      );
-      if (bregSelect && (bregSelect.value === '' || bregSelect.value.toLowerCase().includes('select'))) {
-        setSelectValue(bregSelect, 'Yes');
-      }
-    }
-
-    // Passport dropdown
-    if (profile.personal.passport) {
-      const passSelect = document.querySelector<HTMLSelectElement>(
-        'select[name*="has_pass" i], select[id*="has_pass" i]'
-      );
-      if (passSelect && (passSelect.value === '' || passSelect.value.toLowerCase().includes('select'))) {
-        setSelectValue(passSelect, 'Yes');
-      }
-    }
-
     // Marital Status revealing spouse name
     if (profile.personal.maritalStatus === 'Married') {
       const maritalSelect = document.querySelector<HTMLSelectElement>(
@@ -123,13 +104,25 @@ export class DynamicFormHandler {
     // Step 1: Set Division if present
     if (divSelect && division) {
       setSelectValue(divSelect, division);
-      await this.sleep(120);
+      if (distSelect) {
+        await CascadingDropdownEngine.waitForChildOptions(
+          distSelect,
+          distSelect.options.length <= 1 ? distSelect.options.length : 0,
+          1500
+        );
+      }
     }
 
     // Step 2: Set District
     if (distSelect && district) {
       setSelectValue(distSelect, district);
-      await this.sleep(150);
+      if (upzSelect) {
+        await CascadingDropdownEngine.waitForChildOptions(
+          upzSelect,
+          upzSelect.options.length <= 1 ? upzSelect.options.length : 0,
+          1500
+        );
+      }
     }
 
     // Step 3: Set Upazila
