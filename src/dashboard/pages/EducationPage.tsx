@@ -202,6 +202,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Result Publish Date (ফল প্রকাশের তারিখ)
+            </label>
+            <input
+              type="date"
+              value={ssc.resultPublishDate || ''}
+              onChange={(e) => onChangeSSC({ resultPublishDate: e.target.value })}
+              className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+            />
+          </div>
         </div>
       </div>
 
@@ -351,6 +363,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
               onChange={(e) => onChangeHSC({ institution: e.target.value })}
               placeholder="College Name"
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Result Publish Date (ফল প্রকাশের তারিখ)
+            </label>
+            <input
+              type="date"
+              value={hsc.resultPublishDate || ''}
+              onChange={(e) => onChangeHSC({ resultPublishDate: e.target.value })}
+              className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
             />
           </div>
         </div>
@@ -513,6 +537,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Result Publish Date (ফল প্রকাশের তারিখ)
+              </label>
+              <input
+                type="date"
+                value={grad.resultPublishDate || ''}
+                onChange={(e) => onChangeGrad({ resultPublishDate: e.target.value })}
+                className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+              />
+            </div>
           </div>
         )}
       </div>
@@ -627,6 +663,18 @@ export const EducationPage: React.FC<EducationPageProps> = ({
                 onChange={(e) => onChangeMasters({ passingYear: e.target.value })}
                 placeholder="2023"
                 maxLength={4}
+                className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Result Publish Date (ফল প্রকাশের তারিখ)
+              </label>
+              <input
+                type="date"
+                value={mas.resultPublishDate || ''}
+                onChange={(e) => onChangeMasters({ resultPublishDate: e.target.value })}
                 className="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:border-petro-600 focus:ring-1 focus:ring-petro-600 font-mono"
               />
             </div>

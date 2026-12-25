@@ -15,8 +15,10 @@ const isEdgeStore =
   process.env.JOBFILL_STORE_CLEAN === '1' ||
   process.env.JOBFILL_STORE_CLEAN === 'true';
 const isStoreClean = isChromeStore || isEdgeStore;
-const hasFirebaseBackup = !isStoreClean && Boolean(loadEnv('production', __dirname, 'VITE_JOBFILL_').VITE_JOBFILL_FIREBASE_API_KEY);
-if (!isStoreClean && !hasFirebaseBackup) console.warn('Building local only. To enable backup, set VITE_JOBFILL_FIREBASE_API_KEY in .env.local.');
+const hasFirebaseBackup =
+  process.env.JOBFILL_DISABLE_FIREBASE !== '1' &&
+  Boolean(loadEnv('production', __dirname, 'VITE_JOBFILL_').VITE_JOBFILL_FIREBASE_API_KEY);
+if (!hasFirebaseBackup) console.warn('Building local only. To enable backup, set VITE_JOBFILL_FIREBASE_API_KEY in .env.local.');
 // Option A Local-Only First Public Release (v2.0.0): keep Cloud Sync disabled across
 // ALL first-release builds (dist/, Chrome Store, Edge Store) unless explicitly enabled in a future version.
 const isCloudSyncDisabled = process.env.JOBFILL_ENABLE_CLOUD_SYNC !== '1';
@@ -43,7 +45,7 @@ async function buildExtension() {
     __JOBFILL_STORE_CLEAN__: JSON.stringify(isStoreClean),
     __JOBFILL_CLOUD_SYNC_DISABLED__: JSON.stringify(isCloudSyncDisabled),
     __JOBFILL_FIREBASE_BACKUP_ENABLED__: JSON.stringify(hasFirebaseBackup),
-    __JOBFILL_FIREBASE_FACEBOOK_ENABLED__: JSON.stringify(hasFirebaseBackup && process.env.JOBFILL_FIREBASE_FACEBOOK === '1'),
+    __JOBFILL_FIREBASE_FACEBOOK_ENABLED__: JSON.stringify(hasFirebaseBackup && process.env.JOBFILL_FIREBASE_FACEBOOK !== '0'),
     __JOBFILL_FIREBASE_PHONE_SMS_ENABLED__: JSON.stringify(hasFirebaseBackup && process.env.JOBFILL_FIREBASE_PHONE_SMS === '1'),
   };
 
@@ -123,8 +125,17 @@ async function buildExtension() {
   // Copy manifest.json (strip dev-only localhost & test-pages/* entries in Store production builds)
   const manifestPath = path.resolve(__dirname, 'manifest.json');
   const manifestRaw = fs.readFileSync(manifestPath, 'utf-8');
+  const parsedManifest = JSON.parse(manifestRaw);
+  if (hasFirebaseBackup) {
+    parsedManifest.host_permissions = [
+      ...(parsedManifest.host_permissions || []),
+      'https://identitytoolkit.googleapis.com/*',
+      'https://securetoken.googleapis.com/*',
+      'https://firestore.googleapis.com/*',
+    ];
+    parsedManifest.externally_connectable = { matches: ['https://jobfill-bd-auth-cad47.web.app/*'] };
+  }
   if (isStoreClean) {
-    const parsedManifest = JSON.parse(manifestRaw);
     const isLocalDevMatch = (m) =>
       String(m).startsWith('http://127.0.0.1') || String(m).startsWith('http://localhost');
 
@@ -150,19 +161,8 @@ async function buildExtension() {
         }))
         .filter((entry) => entry.resources.length > 0);
     }
-    fs.writeFileSync(path.resolve(outDir, 'manifest.json'), JSON.stringify(parsedManifest, null, 2) + '\n', 'utf-8');
-  } else {
-    const parsedManifest = JSON.parse(manifestRaw);
-    if (hasFirebaseBackup) {
-      parsedManifest.host_permissions.push(
-        'https://identitytoolkit.googleapis.com/*',
-        'https://securetoken.googleapis.com/*',
-        'https://firestore.googleapis.com/*'
-      );
-      parsedManifest.externally_connectable = { matches: ['https://jobfill-bd-auth-cad47.web.app/*'] };
-    }
-    fs.writeFileSync(path.resolve(outDir, 'manifest.json'), JSON.stringify(parsedManifest, null, 2) + '\n', 'utf-8');
   }
+  fs.writeFileSync(path.resolve(outDir, 'manifest.json'), JSON.stringify(parsedManifest, null, 2) + '\n', 'utf-8');
 
   // Copy privacy.html (included in both dev and clean Edge Store builds)
   const privacySrc = path.resolve(__dirname, hasFirebaseBackup ? 'privacy-firebase.html' : 'privacy.html');

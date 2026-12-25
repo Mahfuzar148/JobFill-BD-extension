@@ -57,7 +57,8 @@ export class FormSectionEngine {
         confidence: 95,
       };
     }
-    if (nameId.includes('grad_') || nameId.startsWith('grad') || nameId.includes('gra_') || nameId.includes('_grad')) {
+    const isGradIndexed = /\b(exam3|board3|ins3|roll3|group3|subject3|result3|gpa3|year3|pass3|duration3)\b|^(exam3|board3|ins3|roll3|group3|subject3|year3|duration3)$/i.test(nameId);
+    if (nameId.includes('grad_') || nameId.startsWith('grad') || nameId.includes('gra_') || nameId.includes('_grad') || isGradIndexed) {
       return {
         sectionType: 'graduation_level',
         canonicalSectionName: "Graduation Level / Bachelor's Degree",
@@ -66,7 +67,8 @@ export class FormSectionEngine {
         confidence: 95,
       };
     }
-    if (nameId.includes('mast_') || nameId.startsWith('mast') || nameId.includes('mas_') || nameId.includes('_mast')) {
+    const isMastersIndexed = /\b(exam4|board4|ins4|roll4|group4|subject4|result4|gpa4|year4|pass4|duration4|pg_)\b|^(exam4|board4|ins4|roll4|group4|subject4|year4|duration4)$/i.test(nameId);
+    if (nameId.includes('mast_') || nameId.startsWith('mast') || nameId.includes('mas_') || nameId.includes('_mast') || isMastersIndexed) {
       return {
         sectionType: 'masters_level',
         canonicalSectionName: 'Masters Degree',
@@ -99,6 +101,52 @@ export class FormSectionEngine {
     let depth = 0;
     while (current && current !== document.body && depth < 12) {
       depth++;
+
+      // Check data row first-cell academic tier BEFORE outer table headers can flatten row context
+      if (current.tagName.toLowerCase() === 'tr' && !current.querySelector('table, tr')) {
+        const firstCell = current.children?.[0] as HTMLElement | undefined;
+        if (firstCell && !firstCell.querySelector('input:not([type="hidden"]), select, textarea')) {
+          const rowText = (firstCell.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+          if (rowText) {
+            if (/(?:post[\s-]?grad|postgraduate|masters?|\bm\.?sc|\bm\.?a\b|\bmba\b|স্নাতকোত্তর|মাস্টার্স)/i.test(rowText)) {
+              return {
+                sectionType: 'masters_level',
+                canonicalSectionName: this.getSectionDisplayName('masters_level'),
+                sourceSignal: 'repeating_block',
+                hierarchyTrail: `Table Row > ${rowText}`,
+                confidence: 88,
+              };
+            }
+            if (/(?:graduation|bachelor|honours|undergraduate|degree|\bb\.?sc|\bbba\b|\bb\.?a\b|স্নাতক)/i.test(rowText)) {
+              return {
+                sectionType: 'graduation_level',
+                canonicalSectionName: this.getSectionDisplayName('graduation_level'),
+                sourceSignal: 'repeating_block',
+                hierarchyTrail: `Table Row > ${rowText}`,
+                confidence: 88,
+              };
+            }
+            if (/(?:\bhsc\b|\bh\.s\.c|higher\s*secondary|diploma|\balim\b|a[\s-]?level|উচ্চ\s*মাধ্যমিক|এইচএসসি)/i.test(rowText)) {
+              return {
+                sectionType: 'hsc_level',
+                canonicalSectionName: this.getSectionDisplayName('hsc_level'),
+                sourceSignal: 'repeating_block',
+                hierarchyTrail: `Table Row > ${rowText}`,
+                confidence: 88,
+              };
+            }
+            if (/(?:\bssc\b|\bs\.s\.c|secondary\s*school|\bdakhil\b|o[\s-]?level|মাধ্যমিক|এসএসসি)/i.test(rowText)) {
+              return {
+                sectionType: 'ssc_level',
+                canonicalSectionName: this.getSectionDisplayName('ssc_level'),
+                sourceSignal: 'repeating_block',
+                hierarchyTrail: `Table Row > ${rowText}`,
+                confidence: 88,
+              };
+            }
+          }
+        }
+      }
 
       // Check Fieldset Legend
       if (current.tagName.toLowerCase() === 'fieldset') {
@@ -256,15 +304,17 @@ export class FormSectionEngine {
    * Detects repeating education blocks (e.g., Row 1 = SSC, Row 2 = HSC, Row 3 = Graduation, Row 4 = Masters)
    */
   public static detectRepeatingBlockContext(container: HTMLElement, el: HTMLElement): FormSectionType {
+    // Check Post Graduation / Masters FIRST so "Post Graduation" never collides with "Graduation"
     if (container.tagName.toLowerCase() === 'tbody' || container.tagName.toLowerCase() === 'table') {
       const rows = Array.from(container.querySelectorAll('tr'));
       const rowIndex = rows.findIndex((r) => r.contains(el));
       if (rowIndex >= 0) {
-        const rowText = (rows[rowIndex].textContent || '').toLowerCase();
-        if (rowText.includes('ssc') || rowText.includes('dakhil') || rowText.includes('secondary')) return 'ssc_level';
-        if (rowText.includes('hsc') || rowText.includes('alim') || rowText.includes('higher secondary')) return 'hsc_level';
+        const firstCellText = (rows[rowIndex].cells?.[0]?.textContent || '').toLowerCase();
+        const rowText = firstCellText || (rows[rowIndex].textContent || '').toLowerCase();
+        if (rowText.includes('post graduation') || rowText.includes('post-graduation') || rowText.includes('post graduate') || rowText.includes('postgraduate') || rowText.includes('master')) return 'masters_level';
         if (rowText.includes('grad') || rowText.includes('bachelor') || rowText.includes('degree')) return 'graduation_level';
-        if (rowText.includes('master') || rowText.includes('post graduate')) return 'masters_level';
+        if (rowText.includes('hsc') || rowText.includes('alim') || rowText.includes('higher secondary')) return 'hsc_level';
+        if (rowText.includes('ssc') || rowText.includes('dakhil') || rowText.includes('secondary')) return 'ssc_level';
       }
     }
     return 'unknown';
@@ -295,8 +345,21 @@ export class FormSectionEngine {
     }
 
     // 4. Academic Education Levels
-    // Masters first to prevent substring collision with general education
-    if (t.includes('masters') || t.includes('মাস্টার্স') || t.includes('post graduate') || t.includes('স্নাতকোত্তর') || t.includes('m.sc') || t.includes('m.a') || t.includes('m.com') || t.includes('mba')) {
+    // Masters first to prevent substring collision with general graduation/education
+    if (
+      t.includes('masters') ||
+      t.includes('মাস্টার্স') ||
+      t.includes('post graduation') ||
+      t.includes('post-graduation') ||
+      t.includes('post graduate') ||
+      t.includes('post-graduate') ||
+      t.includes('postgraduate') ||
+      t.includes('স্নাতকোত্তর') ||
+      t.includes('m.sc') ||
+      t.includes('m.a') ||
+      t.includes('m.com') ||
+      t.includes('mba')
+    ) {
       return 'masters_level';
     }
     // Graduation / Bachelor

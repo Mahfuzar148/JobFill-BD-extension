@@ -125,7 +125,11 @@ export const ApplicationHistoryPage: React.FC<ApplicationHistoryPageProps> = ({
     }
   };
 
+  const isStoreCleanBuild =
+    typeof __JOBFILL_STORE_CLEAN__ !== 'undefined' && __JOBFILL_STORE_CLEAN__;
+
   const handleOpenTestPage = (pageName: string = 'all-controls-test.html') => {
+    if (typeof __JOBFILL_STORE_CLEAN__ !== 'undefined' && __JOBFILL_STORE_CLEAN__) return;
     const url =
       typeof chrome !== 'undefined' && chrome.runtime?.getURL
         ? chrome.runtime.getURL(`test-pages/${pageName}`)
@@ -188,6 +192,7 @@ export const ApplicationHistoryPage: React.FC<ApplicationHistoryPageProps> = ({
             Refresh
           </button>
 
+          {!isStoreCleanBuild && (
           <button
             onClick={() => handleOpenTestPage('all-controls-test.html')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-petro-700 bg-petro-50 hover:bg-petro-100 border border-petro-200 rounded-lg transition-colors cursor-pointer"
@@ -196,6 +201,7 @@ export const ApplicationHistoryPage: React.FC<ApplicationHistoryPageProps> = ({
             <ExternalLink className="w-3.5 h-3.5" />
             Test Form
           </button>
+          )}
 
           {history.length > 0 && (
             <button
@@ -287,6 +293,7 @@ export const ApplicationHistoryPage: React.FC<ApplicationHistoryPageProps> = ({
             যেকোনো সরকারি চাকরির পোর্টালে (যেমন পেট্রোবাংলা বা টেলিটক) আবেদন ফর্মে গিয়ে এক্সটেনশন থেকে Autofill
             করলে এখানে রিয়েল অডিট রেকর্ড যুক্ত হবে।
           </p>
+          {!isStoreCleanBuild && (
           <div className="pt-2 flex justify-center gap-3 flex-wrap">
             <button
               onClick={() => handleOpenTestPage('all-controls-test.html')}
@@ -303,6 +310,7 @@ export const ApplicationHistoryPage: React.FC<ApplicationHistoryPageProps> = ({
               টেস্ট পেট্রোবাংলা ফর্ম খুলুন
             </button>
           </div>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

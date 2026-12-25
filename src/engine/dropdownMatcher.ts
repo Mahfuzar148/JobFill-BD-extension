@@ -6,7 +6,7 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   // Genders
   male: ['male', 'পুরুষ', 'm'],
   female: ['female', 'মহিলা', 'নারী', 'f'],
-  other: ['other', 'অন্যান্য', 'third gender', 'transgender'],
+  other: ['other', 'অন্যান্য', 'third gender', 'third', 'transgender'],
 
   // Marital Status
   single: ['single', 'unmarried', 'অবিবাহিত'],
@@ -55,14 +55,14 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   // Bangladesh 64 Districts (Bilingual & Transliteration Equivalence)
   dist_dhaka: ['dhaka', 'ঢাকা'],
   dist_gazipur: ['gazipur', 'গাজীপুর'],
-  dist_kishoreganj: ['kishoreganj', 'kishorganj', 'কিশোরগঞ্জ'],
-  dist_manikganj: ['manikganj', 'মানিকগঞ্জ'],
-  dist_munshiganj: ['munshiganj', 'মুন্সীগঞ্জ', 'মুন্সিগঞ্জ'],
-  dist_narayanganj: ['narayanganj', 'নারায়ণগঞ্জ', 'নারায়নগঞ্জ'],
+  dist_kishoreganj: ['kishoreganj', 'kishorganj', 'kishoregonj', 'কিশোরগঞ্জ'],
+  dist_manikganj: ['manikganj', 'manikgonj', 'মানিকগঞ্জ'],
+  dist_munshiganj: ['munshiganj', 'munshigonj', 'মুন্সীগঞ্জ', 'মুন্সিগঞ্জ'],
+  dist_narayanganj: ['narayanganj', 'narayangonj', 'নারায়ণগঞ্জ', 'নারায়নগঞ্জ'],
   dist_narsingdi: ['narsingdi', 'নরসিংদী'],
   dist_tangail: ['tangail', 'টাঙ্গাইল'],
   dist_faridpur: ['faridpur', 'ফরিদপুর'],
-  dist_gopalganj: ['gopalganj', 'গোপালগঞ্জ'],
+  dist_gopalganj: ['gopalganj', 'gopalgonj', 'গোপালগঞ্জ'],
   dist_madaripur: ['madaripur', 'মাদারীপুর'],
   dist_rajbari: ['rajbari', 'রাজবাড়ী', 'রাজবাড়ি'],
   dist_shariatpur: ['shariatpur', 'শরীয়তপুর', 'শরীয়তপুর'],
@@ -82,9 +82,9 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   dist_joypurhat: ['joypurhat', 'jaipurhat', 'জয়পুরহাট', 'জয়পুরহাট'],
   dist_naogaon: ['naogaon', 'নওগাঁ'],
   dist_natore: ['natore', 'নাটোর'],
-  dist_chapainawabganj: ['chapainawabganj', 'chapai nawabganj', 'nawabganj', 'চাঁপাইনবাবগঞ্জ'],
+  dist_chapainawabganj: ['chapainawabganj', 'chapai nawabganj', 'chapai nawabgonj', 'nawabganj', 'nawabgonj', 'চাঁপাইনবাবগঞ্জ'],
   dist_pabna: ['pabna', 'পাবনা'],
-  dist_sirajganj: ['sirajganj', 'সিরাজগঞ্জ'],
+  dist_sirajganj: ['sirajganj', 'sirajgonj', 'সিরাজগঞ্জ'],
   dist_khulna: ['khulna', 'খুলনা'],
   dist_bagerhat: ['bagerhat', 'বাগেরহাট'],
   dist_chuadanga: ['chuadanga', 'চুয়াডাঙ্গা', 'চুয়াডাঙ্গা'],
@@ -102,9 +102,9 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   dist_patuakhali: ['patuakhali', 'পটুয়াখালী', 'পটুয়াখালী'],
   dist_pirojpur: ['pirojpur', 'পিরোজপুর'],
   dist_sylhet: ['sylhet', 'সিলেট'],
-  dist_habiganj: ['habiganj', 'হবিগঞ্জ'],
+  dist_habiganj: ['habiganj', 'habigonj', 'হবিগঞ্জ'],
   dist_moulvibazar: ['moulvibazar', 'maulvibazar', 'মৌলভীবাজার'],
-  dist_sunamganj: ['sunamganj', 'সুনামগঞ্জ'],
+  dist_sunamganj: ['sunamganj', 'sunamgonj', 'সুনামগঞ্জ'],
   dist_rangpur: ['rangpur', 'রংপুর'],
   dist_dinajpur: ['dinajpur', 'দিনাজপুর'],
   dist_gaibandha: ['gaibandha', 'গাইবান্ধা'],
@@ -235,7 +235,7 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   orphan_quota: ['orphan', 'এতিম', 'এতিম ও শারীরিক প্রতিবন্ধী'],
 
   // Departmental Status
-  no_dept: ['no', 'না', 'none'],
+  no_dept: ['no', 'না', 'none', 'not applicable', 'non-departmental', 'non departmental', 'প্রযোজ্য নয়', 'প্রযোজ্য নয়', 'na', 'n/a'],
   yes_dept: ['yes', 'হ্যাঁ', 'departmental', 'departmental candidate', 'বিভাগীয় প্রার্থী'],
 
   // Boolean / Presence Dropdowns (National ID, Birth Registration, Passport ID)
@@ -262,12 +262,14 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   hsc_equivalent: ['hsc equivalent', 'h.s.c equivalent', 'h.s.c. equivalent', 'সমমান (এইচএসসি)'],
 
   // Graduation Examinations / Degrees
-  bsc_engineering: ['b.sc engineering', 'b.sc. engineering', 'bsc engineering', 'b.sc. in engineering', 'b.sc engg.', 'b.sc engg', 'engineering', 'b.sc in computer science & engineering', 'b.sc in cse', 'b.sc. (engg.)', 'b.sc(engg)'],
+  bsc_engineering: ['b.sc engineering', 'b.sc. engineering', 'bsc engineering', 'b.sc. in engineering', 'b.sc engg.', 'b.sc engg', 'b.sc. eng', 'b.sc eng', 'bsc eng', 'engineering', 'b.sc in computer science & engineering', 'b.sc in cse', 'b.sc. (engg.)', 'b.sc(engg)'],
   bsc_hons: ['b.sc (hons)', 'b.sc. (hons)', 'bsc hons', 'b.sc (honours)', 'bachelor of science'],
   bba: ['b.b.a', 'bba', 'b.b.a (hons)', 'bachelor of business administration'],
   ba_hons: ['b.a (hons)', 'b.a. (hons)', 'ba hons', 'bachelor of arts'],
   bcom: ['b.com (hons)', 'b.com', 'bcom', 'bachelor of commerce'],
   pass_course: ['degree (pass)', 'pass course', 'degree pass', 'বিএ পাস', 'বিএসএস পাস'],
+  other_option: ['other', 'others', 'অন্যান্য'],
+  msc_engineering: ['m.sc engineering', 'm.sc. engineering', 'msc engineering', 'm.sc. eng.', 'm.sc. eng', 'm.sc eng', 'msc eng', 'm. engg.', 'm.engg.'],
   msc: ['m.sc', 'msc', 'master of science', 'm.sc.', 'masters', 'মাস্টার্স', 'মাস্টার্স ডিগ্রি', 'post graduation'],
   mba: ['m.b.a', 'mba', 'master of business administration', 'm.b.a.'],
   ma: ['m.a', 'ma', 'master of arts', 'm.a.'],
@@ -301,9 +303,9 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
   brur: ['begum rokeya university', 'brur', 'বেরোবি'],
 
   // Course Duration
-  duration_4: ['4 years', '4 year', '4-years', '৪ বছর', '4'],
-  duration_3: ['3 years', '3 year', '3-years', '৩ বছর', '3'],
-  duration_5: ['5 years', '5 year', '5-years', '৫ বছর', '5'],
+  duration_4: ['4 years', '04 years', '4 year', '04 year', '4-years', '৪ বছর', '4'],
+  duration_3: ['3 years', '03 years', '3 year', '03 year', '3-years', '৩ বছর', '3'],
+  duration_5: ['5 years', '05 years', '5 year', '05 year', '5-years', '৫ বছর', '5'],
 
   // Employment Type
   private: ['private', 'বেসরকারি', 'private organization', 'private company'],
@@ -314,25 +316,58 @@ export const BILINGUAL_EQUIVALENTS: Record<string, string[]> = {
 
 export const EXAMINATION_EQUIVALENTS: Record<string, string[]> = {
   ssc: ['ssc', 's.s.c', 's.s.c.', 'secondary school certificate', 'secondary', 'এসএসসি', 'মাধ্যমিক', 's s c'],
-  dakhil: ['dakhil', 'দাখিল'],
+  dakhil: ['dakhil', 'dakhil/ssc', 'dakhil equivalent', 'dakhil (madrasah)', 'দাখিল'],
   ssc_vocational: ['ssc vocational', 's.s.c vocational', 's.s.c. vocational', 'ssc (vocational)', 's.s.c (vocational)', 'এসএসসি ভোকেশনাল', 'এসএসসি (ভোকেশনাল)'],
   o_level: ['o level', 'o-level', 'o level/cambridge', 'cambridge', 'gce o level'],
   ssc_equivalent: ['ssc equivalent', 's.s.c equivalent', 's.s.c. equivalent', 'সমমান (এসএসসি)'],
   dakhil_vocational: ['dakhil vocational', 'দাখিল ভোকেশনাল'],
 
   hsc: ['hsc', 'h.s.c', 'h.s.c.', 'higher secondary certificate', 'higher secondary', 'intermediate', 'এইচএসসি', 'উচ্চ মাধ্যমিক', 'h s c'],
-  alim: ['alim', 'আলিম'],
+  alim: ['alim', 'alim/hsc', 'alim equivalent', 'alim (madrasah)', 'আলিম'],
   hsc_vocational: ['hsc vocational', 'h.s.c vocational', 'h.s.c. vocational', 'hsc (vocational)', 'h.s.c (vocational)', 'business management', 'hsc bm', 'এইচএসসি (বিএম)', 'এইচএসসি ভোকেশনাল', 'এইচএসসি (ভোকেশনাল)'],
   diploma_engineering: ['diploma in engineering', 'diploma-in-engineering', 'diploma', 'ডিপ্লোমা', 'ডিপ্লোমা ইন ইঞ্জিনিয়ারিং'],
   a_level: ['a level', 'a-level', 'a level/cambridge', 'gce a level'],
   hsc_equivalent: ['hsc equivalent', 'h.s.c equivalent', 'h.s.c. equivalent', 'সমমান (এইচএসসি)'],
 
-  bsc_engineering: ['b.sc engineering', 'b.sc. engineering', 'bsc engineering', 'b.sc. in engineering', 'b.sc engg.', 'b.sc engg', 'engineering'],
+  bsc_engineering: [
+    'b.sc engineering',
+    'b.sc. engineering',
+    'bsc engineering',
+    'b.sc. in engineering',
+    'b.sc engg.',
+    'b.sc engg',
+    'b.sc. eng',
+    'b.sc. engg',
+    'b.sc. engg.',
+    'b.sc eng',
+    'bsc eng',
+    'b.sc (eng.)',
+    'b.sc (engg.)',
+    'bachelor of science in engineering',
+    'engineering',
+  ],
+  msc_engineering: [
+    'm.sc engineering',
+    'm.sc. engineering',
+    'msc engineering',
+    'm.sc. eng.',
+    'm.sc. eng',
+    'm.sc eng',
+    'msc eng',
+    'm. engg.',
+    'm.engg.',
+    'master of science in engineering',
+  ],
+  msc: ['m.sc', 'msc', 'm.sc.', 'master of science', 'masters', 'মাস্টার্স'],
+  mba: ['m.b.a', 'mba', 'm.b.a.', 'master of business administration'],
+  ma: ['m.a', 'ma', 'm.a.', 'master of arts'],
+  mss: ['m.s.s', 'mss', 'm.s.s.', 'master of social science'],
   bsc_hons: ['b.sc (hons)', 'b.sc. (hons)', 'bsc hons', 'b.sc (honours)', 'bachelor of science'],
   bba: ['b.b.a', 'bba', 'b.b.a (hons)', 'bachelor of business administration'],
   ba_hons: ['b.a (hons)', 'b.a. (hons)', 'ba hons', 'bachelor of arts'],
   bcom: ['b.com (hons)', 'b.com', 'bcom', 'bachelor of commerce'],
   pass_course: ['degree (pass)', 'pass course', 'degree pass', 'বিএ পাস', 'বিএসএস পাস'],
+  other_option: ['other', 'others', 'অন্যান্য'],
 };
 
 function normalize(s: string): string {
@@ -349,7 +384,13 @@ export function matchDropdownOption(
   if (!targetValue) return null;
 
   const targetNorm = normalize(targetValue);
-  const options = Array.from(selectElement.options);
+  if (!targetNorm) return null;
+  const options = Array.from(selectElement.options).filter(
+    (opt) =>
+      !opt.disabled &&
+      !(opt.index === 0 && (!opt.value.trim() || opt.value.trim() === '-1' || opt.value.trim() === '0'))
+  );
+  const isQuota = /quota/i.test(`${selectElement.name} ${selectElement.id}`);
 
   // 1. Exact value or text match
   for (const opt of options) {
@@ -358,20 +399,9 @@ export function matchDropdownOption(
     }
   }
 
-  // 2. Case-insensitive & trimmed partial match
-  for (const opt of options) {
-    const valNorm = normalize(opt.value);
-    const textNorm = normalize(opt.text);
-    if (
-      (valNorm && (valNorm.includes(targetNorm) || targetNorm.includes(valNorm))) ||
-      (textNorm && (textNorm.includes(targetNorm) || targetNorm.includes(textNorm)))
-    ) {
-      return opt;
-    }
-  }
-
-  // 3. Known Bilingual Equivalence Match
-  for (const [_key, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+  // 2. Known Bilingual Equivalence Match (before substring matching to avoid false positives)
+  for (const [key, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+    if (key === 'general_quota' && !isQuota) continue;
     const targetMatchesAlias = aliases.some((a) => normalize(a) === targetNorm);
     if (targetMatchesAlias) {
       for (const opt of options) {
@@ -382,6 +412,30 @@ export function matchDropdownOption(
         ) {
           return opt;
         }
+      }
+    }
+  }
+
+  // 3. Guarded case-insensitive & trimmed partial match
+  if (targetNorm.length >= 3) {
+    const hasNeg = (s: string) => /^(?:non|not|unmarried)/.test(s) || /(?:non|not)(?:departmental|quota|govt|government|cadre)/.test(s);
+    const hasGenderConflict = (a: string, b: string) =>
+      (a === 'male' && b.includes('female')) || (b === 'male' && a.includes('female'));
+    for (const opt of options) {
+      const valNorm = normalize(opt.value);
+      const textNorm = normalize(opt.text);
+      const valMatch =
+        valNorm.length >= 3 &&
+        !hasGenderConflict(targetNorm, valNorm) &&
+        hasNeg(targetNorm) === hasNeg(valNorm) &&
+        (valNorm.includes(targetNorm) || targetNorm.includes(valNorm));
+      const textMatch =
+        textNorm.length >= 3 &&
+        !hasGenderConflict(targetNorm, textNorm) &&
+        hasNeg(targetNorm) === hasNeg(textNorm) &&
+        (textNorm.includes(targetNorm) || targetNorm.includes(textNorm));
+      if (valMatch || textMatch) {
+        return opt;
       }
     }
   }

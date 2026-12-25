@@ -1,6 +1,6 @@
 {
   "name": "jobfill-bd",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "JobFill BD — Smart Bangladesh Government Job Application Assistant Chrome Extension",
   "type": "module",
   "scripts": {

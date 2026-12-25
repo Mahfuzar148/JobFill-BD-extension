@@ -31,12 +31,13 @@ export interface ContextAnalysisResult {
 
 export class ContextAnalyzer {
   public static analyze(evidence: FieldEvidence): ContextAnalysisResult {
-    const rawContext = `${evidence.parentContextText} ${evidence.legend} ${evidence.tableHeader}`.toLowerCase();
+    const immediateContext = `${evidence.tableHeader} ${evidence.legend}`.toLowerCase();
+    const rawContext = `${evidence.tableHeader} ${evidence.legend} ${evidence.parentContextText}`.toLowerCase();
     const nameId = `${evidence.name} ${evidence.id}`.toLowerCase();
 
-    // 0. Explicit HTML Name / ID Prefix Signals (e.g. ssc_roll, hsc_roll, grad_exam, board1, board2)
-    const isSscIndexed = /\b(exam1|board1|ins1|roll1|group1|subject1|result1|year1|pass1)\b|^(exam1|board1|ins1|roll1|group1|year1)$/i.test(evidence.name) ||
-      /\b(exam1|board1|ins1|roll1|group1|subject1|result1|year1|pass1)\b|^(exam1|board1|ins1|roll1|group1|year1)$/i.test(evidence.id);
+    // 0. Explicit HTML Name / ID Prefix Signals (e.g. ssc_roll, hsc_roll, grad_exam, board1, board2, exam3, exam4)
+    const isSscIndexed = /\b(exam1|board1|ins1|roll1|group1|subject1|result1|gpa1|year1|pass1)\b|^(exam1|board1|ins1|roll1|group1|gpa1|year1)$/i.test(evidence.name) ||
+      /\b(exam1|board1|ins1|roll1|group1|subject1|result1|gpa1|year1|pass1)\b|^(exam1|board1|ins1|roll1|group1|gpa1|year1)$/i.test(evidence.id);
 
     if (nameId.includes('ssc_') || nameId.startsWith('ssc') || nameId.includes('_ssc') || isSscIndexed) {
       return {
@@ -47,8 +48,8 @@ export class ContextAnalyzer {
       };
     }
 
-    const isHscIndexed = /\b(exam2|board2|ins2|roll2|group2|subject2|result2|year2|pass2)\b|^(exam2|board2|ins2|roll2|group2|year2)$/i.test(evidence.name) ||
-      /\b(exam2|board2|ins2|roll2|group2|subject2|result2|year2|pass2)\b|^(exam2|board2|ins2|roll2|group2|year2)$/i.test(evidence.id);
+    const isHscIndexed = /\b(exam2|board2|ins2|roll2|group2|subject2|result2|gpa2|year2|pass2)\b|^(exam2|board2|ins2|roll2|group2|gpa2|year2)$/i.test(evidence.name) ||
+      /\b(exam2|board2|ins2|roll2|group2|subject2|result2|gpa2|year2|pass2)\b|^(exam2|board2|ins2|roll2|group2|gpa2|year2)$/i.test(evidence.id);
 
     if (nameId.includes('hsc_') || nameId.startsWith('hsc') || nameId.includes('_hsc') || isHscIndexed) {
       return {
@@ -58,7 +59,10 @@ export class ContextAnalyzer {
         hierarchyPath: 'Education > HSC (Field Signal)',
       };
     }
-    if (nameId.includes('grad_') || nameId.startsWith('grad') || nameId.includes('gra_') || nameId.includes('_grad')) {
+
+    const isGradIndexed = /\b(exam3|board3|ins3|roll3|group3|subject3|result3|gpa3|year3|pass3|duration3)\b|^(exam3|board3|ins3|roll3|group3|subject3|gpa3|year3|duration3)$/i.test(evidence.name) ||
+      /\b(exam3|board3|ins3|roll3|group3|subject3|result3|gpa3|year3|pass3|duration3)\b|^(exam3|board3|ins3|roll3|group3|subject3|gpa3|year3|duration3)$/i.test(evidence.id);
+    if (nameId.includes('grad_') || nameId.startsWith('grad') || nameId.includes('gra_') || nameId.includes('_grad') || isGradIndexed) {
       return {
         sectionCategory: 'graduation',
         academicLevel: 'graduation',
@@ -66,7 +70,11 @@ export class ContextAnalyzer {
         hierarchyPath: 'Education > Graduation (Field Signal)',
       };
     }
-    if (nameId.includes('mast_') || nameId.startsWith('mast') || nameId.includes('mas_') || nameId.includes('_mast')) {
+
+    const isMastersIndexed = /\b(exam4|board4|ins4|roll4|group4|subject4|result4|gpa4|year4|pass4|duration4)\b|^(exam4|board4|ins4|roll4|group4|subject4|gpa4|year4|duration4)$/i.test(evidence.name) ||
+      /\b(exam4|board4|ins4|roll4|group4|subject4|result4|gpa4|year4|pass4|duration4)\b|^(exam4|board4|ins4|roll4|group4|subject4|gpa4|year4|duration4)$/i.test(evidence.id) ||
+      nameId.includes('pg_');
+    if (nameId.includes('mast_') || nameId.startsWith('mast') || nameId.includes('mas_') || nameId.includes('_mast') || isMastersIndexed) {
       return {
         sectionCategory: 'masters',
         academicLevel: 'masters',
@@ -75,73 +83,60 @@ export class ContextAnalyzer {
       };
     }
 
-    // 1. Academic Qualification Hierarchy
-    // Check Masters first
-    if (
-      rawContext.includes('masters') ||
-      rawContext.includes('post graduate') ||
-      rawContext.includes('মাস্টার্স') ||
-      rawContext.includes('স্নাতকোত্তর')
-    ) {
-      return {
-        sectionCategory: 'masters',
-        academicLevel: 'masters',
-        confidence: 95,
-        hierarchyPath: 'Education > Masters',
-      };
-    }
+    // Check immediate row/legend context before outer container headings (e.g. an outer heading listing "SSC/HSC/Graduation")
+    const classifyAcademic = (txt: string): ContextAnalysisResult | null => {
+      if (
+        txt.includes('masters') ||
+        txt.includes('post graduation') ||
+        txt.includes('post-graduation') ||
+        txt.includes('post graduate') ||
+        txt.includes('post-graduate') ||
+        txt.includes('postgraduate') ||
+        txt.includes('মাস্টার্স') ||
+        txt.includes('স্নাতকোত্তর')
+      ) {
+        return { sectionCategory: 'masters', academicLevel: 'masters', confidence: 95, hierarchyPath: 'Education > Masters' };
+      }
+      if (
+        txt.includes('graduation') ||
+        txt.includes('bachelor') ||
+        txt.includes('honours') ||
+        txt.includes('undergraduate') ||
+        txt.includes('স্নাতক')
+      ) {
+        return { sectionCategory: 'graduation', academicLevel: 'graduation', confidence: 95, hierarchyPath: 'Education > Graduation' };
+      }
+      if (
+        txt.includes('hsc') ||
+        txt.includes('h s c') ||
+        txt.includes('higher secondary') ||
+        txt.includes('diploma') ||
+        txt.includes('alim') ||
+        txt.includes('উচ্চ মাধ্যমিক') ||
+        txt.includes('এইচএসসি')
+      ) {
+        return { sectionCategory: 'hsc', academicLevel: 'hsc', confidence: 95, hierarchyPath: 'Education > HSC' };
+      }
+      if (
+        txt.includes('ssc') ||
+        txt.includes('s s c') ||
+        txt.includes('secondary school') ||
+        txt.includes('dakhil') ||
+        txt.includes('o level') ||
+        txt.includes('মাধ্যমিক') ||
+        txt.includes('এসএসসি')
+      ) {
+        return { sectionCategory: 'ssc', academicLevel: 'ssc', confidence: 95, hierarchyPath: 'Education > SSC' };
+      }
+      return null;
+    };
 
-    // Check Graduation / Honours / Bachelor
-    if (
-      rawContext.includes('graduation') ||
-      rawContext.includes('bachelor') ||
-      rawContext.includes('honours') ||
-      rawContext.includes('undergraduate') ||
-      rawContext.includes('স্নাতক')
-    ) {
-      return {
-        sectionCategory: 'graduation',
-        academicLevel: 'graduation',
-        confidence: 95,
-        hierarchyPath: 'Education > Graduation',
-      };
-    }
+    const immediateAcademic = classifyAcademic(immediateContext);
+    if (immediateAcademic) return immediateAcademic;
 
-    // Check HSC / Diploma (Checked before SSC to prevent 'উচ্চ মাধ্যমিক' matching 'মাধ্যমিক')
-    if (
-      rawContext.includes('hsc') ||
-      rawContext.includes('h s c') ||
-      rawContext.includes('higher secondary') ||
-      rawContext.includes('diploma') ||
-      rawContext.includes('alim') ||
-      rawContext.includes('উচ্চ মাধ্যমিক') ||
-      rawContext.includes('এইচএসসি')
-    ) {
-      return {
-        sectionCategory: 'hsc',
-        academicLevel: 'hsc',
-        confidence: 95,
-        hierarchyPath: 'Education > HSC',
-      };
-    }
-
-    // Check SSC / Equivalent
-    if (
-      rawContext.includes('ssc') ||
-      rawContext.includes('s s c') ||
-      rawContext.includes('secondary school') ||
-      rawContext.includes('dakhil') ||
-      rawContext.includes('o level') ||
-      rawContext.includes('মাধ্যমিক') ||
-      rawContext.includes('এসএসসি')
-    ) {
-      return {
-        sectionCategory: 'ssc',
-        academicLevel: 'ssc',
-        confidence: 95,
-        hierarchyPath: 'Education > SSC',
-      };
-    }
+    // 1. Academic Qualification Hierarchy (including outer heading fallback)
+    const fallbackAcademic = classifyAcademic(rawContext);
+    if (fallbackAcademic) return fallbackAcademic;
 
     // 2. Address Hierarchy (Present vs Permanent)
     if (

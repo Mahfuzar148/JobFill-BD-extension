@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Save,
   Plus,
@@ -11,11 +11,13 @@ import {
   Languages,
   Check,
   ArrowRight,
+  CloudUpload,
 } from 'lucide-react';
 import { UserProfile } from '../../types/profile';
 import { useApp } from '../context/AppContext';
 import { DashboardTab } from './Sidebar';
 import { ProfileFieldSearchEntry, searchProfileFields } from '../data/field-search-index';
+import { firebaseBackupEnabled, firebaseBackupStatusKey } from '../../cloud/firebase-config';
 
 interface HeaderProps {
   activeTab: DashboardTab;
@@ -82,6 +84,57 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { language, setLanguage, theme, toggleTheme, searchQuery, setSearchQuery } = useApp();
   const [searchFocused, setSearchFocused] = useState(false);
+  const [cloudAccountLabel, setCloudAccountLabel] = useState<string>('');
+  const [cloudSyncActive, setCloudSyncActive] = useState(false);
+
+  useEffect(() => {
+    if (!firebaseBackupEnabled) return;
+    let active = true;
+    let unsubscribeAuth: (() => void) | undefined;
+    const syncStatus = async (uid?: string) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const data = await chrome.storage.local.get(firebaseBackupStatusKey);
+          const status = data[firebaseBackupStatusKey];
+          if (active) setCloudSyncActive(Boolean(uid && status?.uid === uid && !status?.problem));
+        }
+      } catch {
+        if (active) setCloudSyncActive(false);
+      }
+    };
+    void (async () => {
+      try {
+        const [{ onAuthStateChanged }, { firebaseAuth }] = await Promise.all([
+          import('firebase/auth/web-extension'),
+          import('../../cloud/firebase-client'),
+        ]);
+        if (!active) return;
+        unsubscribeAuth = onAuthStateChanged(firebaseAuth, (current) => {
+          if (!active) return;
+          setCloudAccountLabel(current ? (current.email || current.displayName || 'Signed in') : '');
+          void syncStatus(current?.uid);
+        });
+      } catch {
+        // Ignore optional cloud status failure cleanly.
+      }
+    })();
+    const storageListener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes[firebaseBackupStatusKey]) {
+        const nextVal = changes[firebaseBackupStatusKey].newValue;
+        setCloudSyncActive(Boolean(nextVal?.uid && !nextVal?.problem));
+      }
+    };
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener(storageListener);
+    }
+    return () => {
+      active = false;
+      unsubscribeAuth?.();
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.removeListener(storageListener);
+      }
+    };
+  }, []);
 
   const searchResults = useMemo(() => searchProfileFields(searchQuery, 8), [searchQuery]);
 
@@ -281,6 +334,37 @@ export const Header: React.FC<HeaderProps> = ({
           <ExternalLink className="w-3.5 h-3.5" />
           <span>Mock Forms</span>
         </a>
+        )}
+
+        {/* Account / Cloud Sync Pill */}
+        {firebaseBackupEnabled && onNavigateTab && (
+          <button
+            type="button"
+            onClick={() => onNavigateTab('backup')}
+            title={cloudAccountLabel || (language === 'bn' ? 'Google, Facebook বা Gmail দিয়ে সাইন ইন করুন' : 'Sign in with Google, Facebook or Gmail')}
+            className={`hidden md:flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer max-w-[165px] ${
+              cloudSyncActive
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                : cloudAccountLabel
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+            }`}
+          >
+            <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {cloudSyncActive
+                ? language === 'bn'
+                  ? 'সিঙ্ক চালু ✓'
+                  : 'Synced ✓'
+                : cloudAccountLabel
+                  ? language === 'bn'
+                    ? 'ব্যাকআপ চালু করুন'
+                    : 'Activate Sync'
+                  : language === 'bn'
+                    ? 'Sign In'
+                    : 'Sign In'}
+            </span>
+          </button>
         )}
 
         {/* Vault status & Manual Lock */}

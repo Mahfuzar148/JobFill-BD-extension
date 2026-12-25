@@ -19,14 +19,20 @@ export const firebasePhoneSmsEnabled = typeof __JOBFILL_FIREBASE_PHONE_SMS_ENABL
 export const firebaseFacebookEnabled = typeof __JOBFILL_FIREBASE_FACEBOOK_ENABLED__ !== 'undefined' &&
   __JOBFILL_FIREBASE_FACEBOOK_ENABLED__;
 
-export async function notifyFileBackupChange() {
+/** Notify the background backup listener whenever synced local data changes. */
+export async function notifyCloudBackupChange(requireFileBackup = false) {
   if (!firebaseBackupEnabled || typeof chrome === 'undefined' || !chrome.storage?.local) return;
   try {
     const state = await chrome.storage.local.get(firebaseBackupStatusKey);
-    if (state[firebaseBackupStatusKey]?.files) {
-      await chrome.storage.local.set({ [firebaseProfileChangedKey]: crypto.randomUUID() });
-    }
+    const status = state[firebaseBackupStatusKey];
+    if (!status) return;
+    if (requireFileBackup && !status.files) return;
+    await chrome.storage.local.set({ [firebaseProfileChangedKey]: crypto.randomUUID() });
   } catch {
-    // Local persistence succeeded. The next profile save will rescan the files.
+    // Local persistence succeeded. The next profile save will rescan changes.
   }
+}
+
+export async function notifyFileBackupChange() {
+  return notifyCloudBackupChange(true);
 }

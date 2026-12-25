@@ -801,7 +801,10 @@ const DashboardContent: React.FC<{ signedBackIn?: boolean }> = ({ signedBackIn }
             />
           )}
           {activeTab === 'backup' && firebaseBackupEnabled && (
-            <CloudBackupSection onDataReset={refreshData} hasUnsavedChanges={hasUnsavedChanges}
+            <CloudBackupSection
+              onDataReset={refreshData}
+              hasUnsavedChanges={hasUnsavedChanges}
+              onSaveBeforeBackup={handleSave}
               onViewProfile={message => {
                 if (message) showToast(message);
                 localStorage.setItem('jobfill_onboarded', 'true');

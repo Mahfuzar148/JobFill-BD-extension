@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "JobFill BD",
-  "version": "2.2.0",
-  "description": "Smart job application autofill and job circular discovery assistant for Bangladesh.",
+  "version": "2.3.0",
+  "description": "Smart Bangladesh govt job, bank, BPSC & IBA application autofill, circular alerts & encrypted Firebase cloud sync.",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self';"
   },
@@ -19,8 +19,13 @@
     "https://*.gov.bd/*",
     "http://*.gov.bd/*",
     "https://*.bb.org.bd/*",
+    "http://*.bb.org.bd/*",
     "https://*.org.bd/*",
     "https://*.ac.bd/*",
+    "https://*.edu.bd/*",
+    "http://*.edu.bd/*",
+    "https://*.iba-du.edu/*",
+    "https://iba-du.edu/*",
     "https://*.bdjobs.com/*",
     "https://storage.googleapis.com/*",
     "https://news.google.com/*",
@@ -70,8 +75,13 @@
         "https://*.gov.bd/*",
         "http://*.gov.bd/*",
         "https://*.bb.org.bd/*",
+        "http://*.bb.org.bd/*",
         "https://*.org.bd/*",
         "https://*.ac.bd/*",
+        "https://*.edu.bd/*",
+        "http://*.edu.bd/*",
+        "https://*.iba-du.edu/*",
+        "https://iba-du.edu/*",
         "https://*.bdjobs.com/*"
       ],
       "exclude_matches": [
@@ -117,8 +127,13 @@
         "https://*.gov.bd/*",
         "http://*.gov.bd/*",
         "https://*.bb.org.bd/*",
+        "http://*.bb.org.bd/*",
         "https://*.org.bd/*",
         "https://*.ac.bd/*",
+        "https://*.edu.bd/*",
+        "http://*.edu.bd/*",
+        "https://*.iba-du.edu/*",
+        "https://iba-du.edu/*",
         "https://*.bdjobs.com/*"
       ]
     }

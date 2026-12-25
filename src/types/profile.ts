@@ -19,6 +19,7 @@ export type QuotaCategory =
   | 'Non-Quota';
 
 export type DepartmentalStatus =
+  | 'Not Applicable'
   | 'No'
   | 'Yes'
   | 'Government Employee'
@@ -109,6 +110,7 @@ export interface SecondaryEducation {
   gpa: string;
   gpaScale: string;
   passingYear: string;
+  resultPublishDate?: string;
 }
 
 // --- E & F. Graduation & Masters Qualifications ---
@@ -129,6 +131,7 @@ export interface HigherEducation {
   appearedStatus: boolean;
   examStartDate: string;
   examEndDate: string;
+  resultPublishDate?: string;
 }
 
 // --- G. Additional Qualifications ---

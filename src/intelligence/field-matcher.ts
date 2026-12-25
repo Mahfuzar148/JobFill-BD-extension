@@ -233,10 +233,11 @@ export class FieldMatcher {
       penalties.push({ reason: 'No Have NID indicator for hasNid definition', deduction: 50 });
     }
 
-    // Incompatible data type penalty (-60 if text input tested against strictly non-text definitions like select/checkbox)
+    // Incompatible data type penalty (strong block when HTML5 date/time pickers or non-text controls disagree)
     if (!def.expectedInputTypes.includes(evidence.inputType)) {
       const isStrictNonTextDef = !def.expectedInputTypes.includes('text');
-      const deduction = isStrictNonTextDef ? 60 : 40;
+      const isTemporalControl = ['date', 'month', 'week', 'time', 'datetime-local'].includes(evidence.inputType);
+      const deduction = isTemporalControl ? 80 : isStrictNonTextDef ? 60 : 40;
       penalties.push({
         reason: `Incompatible Input Type (${evidence.inputType} not in ${def.expectedInputTypes.join(',')})`,
         deduction,

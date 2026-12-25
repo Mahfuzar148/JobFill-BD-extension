@@ -13,6 +13,7 @@ import { FormDetector } from './scanner/form-detector';
 import { FormDetector as ApplicationFormDetector } from './form-detector';
 import { resolveSiteAdapter } from '../adapters/adapter-registry';
 import { VerificationEngine, FillPlanItem } from '../validation/verification-engine';
+import { ControlHandlerRouter } from '../handlers';
 import { MappingRepository } from '../database/mapping-repository';
 import { DocumentRepository } from '../database/document-repository';
 import { extractElementFingerprint } from '../intelligence/mapping-memory';
@@ -23,6 +24,7 @@ import { FieldClassifier } from '../intelligence/field-classifier';
 import { sanitizeHistoryFieldRecord } from '../database/history-repository';
 import {
   isExcludedSiteUrl,
+  isSupportedJobPortalUrl,
   assessHttpSensitiveAutofillRisk,
 } from '../security/site-policy';
 import { recordExtensionDiagnostic } from '../security/diagnostics';
@@ -365,6 +367,20 @@ async function dismissFloatingToolbar(): Promise<void> {
 function hasSupportedApplicationFormOnPage(doc: Document = document): boolean {
   const detectedForms = ApplicationFormDetector.detectApplicationForms(doc);
   if (detectedForms.some((f) => f.isGovernmentApplication)) return true;
+
+  // Inside tiny same-origin upload iframes (e.g. BB Photo/Signature boxes), skip duplicate floating UI
+  // because the parent frame's DocumentFieldDetector already scans and attaches same-origin iframes.
+  const isSameOriginSubframe = (() => {
+    try {
+      return typeof window !== 'undefined' && window.top !== window.self && Boolean(window.top?.document);
+    } catch {
+      return false;
+    }
+  })();
+  if (isSameOriginSubframe) {
+    return false;
+  }
+
   if (DocumentFieldDetector.scanDocumentFields(doc).length > 0) return true;
   return false;
 }
@@ -440,7 +456,38 @@ async function initAssistant() {
     if (extOwned) return;
   }
 
-  await ensureAssistantUiInitialized(false);
+  const initialized = await ensureAssistantUiInitialized(false);
+  if (!initialized && !isToolbarDismissed && typeof window !== 'undefined') {
+    const currentUrl = window.location?.href || '';
+    const hostname = (window.location?.hostname || '').toLowerCase();
+    const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+    if (!isLoopback && isSupportedJobPortalUrl(currentUrl) && document.body) {
+      let initializingDeferred = false;
+      DynamicDomObserver.startObserving(
+        () => {
+          if (assistantUiReady || initializingDeferred || isToolbarDismissed) return;
+          if (!hasSupportedApplicationFormOnPage(document)) return;
+          initializingDeferred = true;
+          DynamicDomObserver.stopObserving();
+          void ensureAssistantUiInitialized(false).finally(() => {
+            initializingDeferred = false;
+          });
+        },
+        400,
+        document.body
+      );
+      if (!unloadCleanupRegistered) {
+        unloadCleanupRegistered = true;
+        window.addEventListener(
+          'pagehide',
+          () => {
+            DynamicDomObserver.stopObserving();
+          },
+          { once: true }
+        );
+      }
+    }
+  }
 
   // 1. Automatic Job Circular Visit Tracking (non-intrusive)
   try {
@@ -765,7 +812,17 @@ async function evaluateLiveFormProfileDiffs(): Promise<void> {
   }> = [];
 
   for (const input of inputs) {
-    const val = input.value?.trim();
+    let val = input.value?.trim() || '';
+    if (input instanceof HTMLSelectElement) {
+      val = ControlHandlerRouter.selectHandler.getCurrentValue(input).trim();
+    } else if (
+      resolveSiteAdapter(window.location?.href || '', document).id === 'bangladesh_bank' &&
+      input.id === 'txtPGYear' &&
+      val === '0' &&
+      !currentProfile.hasMasters
+    ) {
+      val = '';
+    }
     if (!val) continue;
 
     const classification = FieldClassifier.classifyElement(input);
@@ -917,26 +974,40 @@ async function loadProfile(): Promise<void> {
     chrome.runtime?.sendMessage
   ) {
     const swLoaded = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      let timeout: ReturnType<typeof setTimeout>;
+      const finish = (loaded: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        resolve(loaded);
+      };
+      timeout = setTimeout(() => {
+        console.warn('JobFill BD: Profile service worker timed out; using local profile storage.');
+        finish(false);
+      }, 2000);
+
       try {
         chrome.runtime.sendMessage({ action: 'GET_ACTIVE_PROFILE_STATE' }, (stateRes) => {
+          if (settled) return;
           if (!chrome.runtime.lastError && stateRes) {
             if (stateRes.status === 'ok' && stateRes.activeProfile) {
               isVaultLocked = false;
               currentProfile = stateRes.activeProfile;
-              resolve(true);
+              finish(true);
               return;
             }
             if (stateRes.status === 'locked') {
               isVaultLocked = true;
               currentProfile = createEmptyProfile('Vault Locked');
-              resolve(true);
+              finish(true);
               return;
             }
           }
-          resolve(false);
+          finish(false);
         });
       } catch {
-        resolve(false);
+        finish(false);
       }
     });
     if (swLoaded) return;
@@ -1257,6 +1328,13 @@ async function executeTwoPassAutofill(): Promise<TwoPassExecutionSummary | null>
       }
     } catch (e) {
       console.warn('JobFill BD Pass 2 fill check error:', e);
+    }
+  } else {
+    // Even if Pass 1 had 0 pending items (e.g. re-run after partial fill), still resolve unlocked/cascading adapter fields
+    try {
+      await PageScanner.resolveCascadingFields(document, currentProfile);
+    } catch (cascadeErr) {
+      console.warn('Cascading dropdown resolution error:', cascadeErr);
     }
   }
 
@@ -1638,7 +1716,15 @@ function createReviewModal() {
   document.getElementById('jobfill-select-all-btn')?.addEventListener('click', () => {
     if (!currentScanResult) return;
     currentScanResult.planItems.forEach((m, idx) => {
-      if (m.proposedValue) {
+      const isDisabledOrReadOnly =
+        Boolean((m.element as HTMLInputElement)?.disabled) || Boolean((m.element as HTMLInputElement)?.readOnly);
+      if (
+        m.proposedValue &&
+        !isDisabledOrReadOnly &&
+        m.status !== 'Unsupported Field' &&
+        m.status !== 'Already Correct' &&
+        m.status !== 'Ambiguous Field'
+      ) {
         m.isApproved = true;
         const chk = document.getElementById(`jobfill-chk-${idx}`) as HTMLInputElement | null;
         if (chk) chk.checked = true;
@@ -1724,6 +1810,13 @@ function createReviewModal() {
       console.warn('Post fill hook error:', e);
     }
 
+    // Also resolve cascading dropdowns / BB GPA-unlock rows when filling via Review Modal
+    try {
+      await PageScanner.resolveCascadingFields(document, currentProfile);
+    } catch (cascadeErr) {
+      console.warn('Review fill cascading resolution error:', cascadeErr);
+    }
+
     if (fillBtn) fillBtn.disabled = false;
     closeReviewModal();
 
@@ -1743,9 +1836,14 @@ function createReviewModal() {
       console.warn('JobFill BD: Could not save autofill history', e);
     }
 
-    // Train Adaptive Mapping Memory for confirmed items
+    // Train Adaptive Mapping Memory only for successfully verified known mappings
     for (const item of approvedItems) {
-      if (item.element) {
+      if (
+        item.element &&
+        item.canonicalId &&
+        item.canonicalId !== 'unknown' &&
+        (item.status === 'Filled' || item.status === 'Already Correct')
+      ) {
         try {
           const fp = extractElementFingerprint(item.element, item.fieldLabel);
           MappingRepository.recordConfirmation(fp, item.canonicalId);
@@ -1890,7 +1988,7 @@ async function runScan() {
       missingAlert.style.display = 'block';
       missingAlert.innerHTML = `
         <strong>⚠️ প্রোফাইলে অনুপস্থিত তথ্য (Missing Profile Info):</strong>
-        <div style="margin-top:4px;">${currentScanResult.missingProfileFields.join(', ')} — নিচে ফিল্ডে লিখে [💾 Save to Profile] করতে পারেন।</div>
+        <div style="margin-top:4px;">${escapeHtml(currentScanResult.missingProfileFields.join(', '))} — নিচে ফিল্ডে লিখে [💾 Save to Profile] করতে পারেন।</div>
       `;
     } else {
       missingAlert.style.display = 'none';
@@ -2891,11 +2989,42 @@ if (
           return;
         }
         if (message.action === 'DETECT_FORM' || message.action === 'checkTabStatus') {
+          const formInfo = FormDetector.analyze(document);
+          const adapter = resolveSiteAdapter(window.location?.href || '', document);
+          let docFields =
+            adapter.id === 'bangladesh_bank' ? DocumentFieldDetector.scanDocumentFields(document) : null;
+          const applicationFormDetected =
+            adapter.id === 'bangladesh_bank' &&
+            (formInfo.hasJobForm ||
+              ApplicationFormDetector.detectApplicationForms(document).some((form) => form.isGovernmentApplication) ||
+              Boolean(docFields?.length));
+
+          // Bangladesh Bank application forms are large; do not make platform detection
+          // wait for the full profile-field matching pass.
+          if (applicationFormDetected) {
+            void ensureAssistantUiInitialized(false).catch((err) => {
+              console.error('JobFill BD: Could not initialize Bangladesh Bank form UI', err);
+            });
+            sendResponse({
+              status: 'ok',
+              toolbarDismissed: isToolbarDismissed,
+              toolbarVisible: Boolean(document.getElementById('jobfill-floating-trigger')),
+              hasJobForm: true,
+              organization: 'Bangladesh Bank e-Recruitment',
+              platform: 'Bangladesh Bank / BSC',
+              pageTitle: document.title || 'Government Job Form',
+              totalDetected: formInfo.totalFieldsCount,
+              documentFieldCount: docFields?.length ?? 0,
+              autofillMode: activeAutofillMode,
+              scanPending: true,
+            });
+            return;
+          }
+
           await loadProfile();
           await loadSettings();
           const scan = await UniversalPageScanner.scanPage(currentProfile, document);
-          const formInfo = FormDetector.analyze(document);
-          const docFields = DocumentFieldDetector.scanDocumentFields(document);
+          if (!docFields) docFields = DocumentFieldDetector.scanDocumentFields(document);
           const hasForm = formInfo.hasJobForm || scan.planItems.length > 0 || docFields.length > 0;
           if (hasForm) {
             await ensureAssistantUiInitialized(true);

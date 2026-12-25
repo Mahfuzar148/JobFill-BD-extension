@@ -238,6 +238,10 @@ export async function saveSecuritySettings(settings: SecuritySettings): Promise<
 export function normalizeLoadedProfile(raw: any): UserProfile {
   const base = createEmptyProfile(raw?.profileName || 'My Job Profile');
   const rawAddr = raw?.address || {};
+  const personal = { ...base.personal, ...(raw?.personal || {}) };
+  if (!personal.departmentalStatus || personal.departmentalStatus === 'No') {
+    personal.departmentalStatus = 'Not Applicable';
+  }
   return {
     ...base,
     ...(raw || {}),
@@ -245,7 +249,7 @@ export function normalizeLoadedProfile(raw: any): UserProfile {
     profileName: raw?.profileName || base.profileName,
     createdAt: raw?.createdAt || base.createdAt,
     updatedAt: raw?.updatedAt || base.updatedAt,
-    personal: { ...base.personal, ...(raw?.personal || {}) },
+    personal,
     address: {
       ...base.address,
       ...rawAddr,
@@ -986,6 +990,8 @@ const CANONICAL_FIELD_UPDATER: Record<string, (target: UserProfile, val: string)
   'applicant.maritalStatus': (t, v) => { t.personal.maritalStatus = v as any; },
   'applicant.quota': (t, v) => { t.personal.quota = v as any; },
   'applicant.departmentalStatus': (t, v) => { t.personal.departmentalStatus = v as any; },
+  'employment.departmentalCandidate': (t, v) => { t.personal.departmentalStatus = v as any; },
+  'personal.departmental_status': (t, v) => { t.personal.departmentalStatus = v as any; },
   'identity.nationalId': (t, v) => { t.personal.nid = v; },
   'identity.nid': (t, v) => { t.personal.nid = v; },
   'identities.nationalId': (t, v) => { t.personal.nid = v; },
@@ -1016,7 +1022,8 @@ const CANONICAL_FIELD_UPDATER: Record<string, (target: UserProfile, val: string)
   'education.ssc.group': (t, v) => { t.ssc.groupSubject = v; },
   'education.ssc.result': (t, v) => { t.ssc.resultType = v as any; },
   'education.ssc.gpa': (t, v) => { t.ssc.gpa = v; },
-  'education.ssc.passingYear': (t, v) => { t.ssc.passingYear = v; },
+    'education.ssc.passingYear': (t, v) => { t.ssc.passingYear = v; },
+  'education.ssc.resultPublishDate': (t, v) => { t.ssc.resultPublishDate = v; },
   'education.hsc.examination': (t, v) => { t.hsc.examination = v; },
   'education.hsc.board': (t, v) => { t.hsc.board = v; },
   'education.hsc.roll': (t, v) => { t.hsc.rollNumber = v; },
@@ -1025,6 +1032,7 @@ const CANONICAL_FIELD_UPDATER: Record<string, (target: UserProfile, val: string)
   'education.hsc.result': (t, v) => { t.hsc.resultType = v as any; },
   'education.hsc.gpa': (t, v) => { t.hsc.gpa = v; },
   'education.hsc.passingYear': (t, v) => { t.hsc.passingYear = v; },
+  'education.hsc.resultPublishDate': (t, v) => { t.hsc.resultPublishDate = v; },
   'education.graduation.degree': (t, v) => { ensureGraduation(t); t.graduation.examination = v; },
   'education.graduation.examination': (t, v) => { ensureGraduation(t); t.graduation.examination = v; },
   'education.graduation.subject': (t, v) => { ensureGraduation(t); t.graduation.subjectDegree = v; },
@@ -1033,6 +1041,7 @@ const CANONICAL_FIELD_UPDATER: Record<string, (target: UserProfile, val: string)
   'education.graduation.gpa': (t, v) => { ensureGraduation(t); t.graduation.gpa = v; },
   'education.graduation.cgpa': (t, v) => { ensureGraduation(t); t.graduation.gpa = v; },
   'education.graduation.passingYear': (t, v) => { ensureGraduation(t); t.graduation.passingYear = v; },
+  'education.graduation.resultPublishDate': (t, v) => { ensureGraduation(t); t.graduation.resultPublishDate = v; },
   'education.masters.degree': (t, v) => { ensureMasters(t); t.masters.examination = v; t.hasMasters = true; },
   'education.masters.examination': (t, v) => { ensureMasters(t); t.masters.examination = v; t.hasMasters = true; },
   'education.masters.subject': (t, v) => { ensureMasters(t); t.masters.subjectDegree = v; t.hasMasters = true; },
@@ -1041,6 +1050,7 @@ const CANONICAL_FIELD_UPDATER: Record<string, (target: UserProfile, val: string)
   'education.masters.gpa': (t, v) => { ensureMasters(t); t.masters.gpa = v; t.hasMasters = true; },
   'education.masters.cgpa': (t, v) => { ensureMasters(t); t.masters.gpa = v; t.hasMasters = true; },
   'education.masters.passingYear': (t, v) => { ensureMasters(t); t.masters.passingYear = v; t.hasMasters = true; },
+  'education.masters.resultPublishDate': (t, v) => { ensureMasters(t); t.masters.resultPublishDate = v; t.hasMasters = true; },
   'experience.organization': (t, v) => {
     t.hasJobExperience = true;
     if (!t.jobExperiences || t.jobExperiences.length === 0) {

@@ -30,7 +30,7 @@ export class CustomDropdownHandler implements ControlHandler {
   public static isPlaceholderText(text: string): boolean {
     if (!text) return true;
     const clean = text.trim().toLowerCase();
-    const placeholderWords = ['select', 'choose', 'none', '--', 'নির্বাচন', 'বাছাই', 'প্রযোজ্য নয়'];
+    const placeholderWords = ['select', 'choose', '--', 'নির্বাচন', 'বাছাই'];
     return placeholderWords.some((w) => clean === w || clean.startsWith(w));
   }
 
@@ -177,8 +177,10 @@ export class CustomDropdownHandler implements ControlHandler {
     }
 
     // Bilingual dictionary equivalence (Boards, Religions, Examinations, etc.)
+    const isQuota = /quota/i.test(`${el.id} ${el.getAttribute('name') || ''} ${el.getAttribute('aria-label') || ''}`);
     if (!matchedOption) {
-      for (const [, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+      for (const [group, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+        if (group === 'general_quota' && !isQuota) continue;
         const targetMatchesGroup = aliases.some(
           (a) =>
             ValueNormalizer.cleanText(a) === cleanTarget ||
@@ -210,11 +212,20 @@ export class CustomDropdownHandler implements ControlHandler {
       }
     }
 
-    // Substring match fallback (guarded against exam target collisions)
-    if (!matchedOption) {
+    // Substring match fallback (guarded against short-token, gender, and polarity collisions)
+    if (!matchedOption && cleanTarget.length >= 3) {
+      const hasNegPolarity = (s: string) =>
+        /\b(?:non|not|unmarried)\b|\bnon(?=departmental|quota|govt|government|cadre)/i.test(s);
+      const hasGenderConflict = (a: string, b: string) =>
+        (a === 'male' && b.includes('female')) || (b === 'male' && a.includes('female'));
       for (const opt of options) {
-        const optText = (opt.textContent || '').trim().toLowerCase();
-        if (optText && (optText.includes(cleanTarget) || cleanTarget.includes(optText))) {
+        const optText = ValueNormalizer.cleanText(opt.textContent || '').toLowerCase();
+        if (
+          optText.length >= 3 &&
+          !hasGenderConflict(cleanTarget, optText) &&
+          hasNegPolarity(cleanTarget) === hasNegPolarity(optText) &&
+          (optText.includes(cleanTarget) || cleanTarget.includes(optText))
+        ) {
           matchedOption = opt;
           break;
         }

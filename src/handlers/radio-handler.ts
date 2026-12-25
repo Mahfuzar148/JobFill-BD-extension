@@ -34,16 +34,17 @@ export class RadioHandler implements ControlHandler {
   public getRadioLabelText(radio: HTMLInputElement): string {
     let labelText = '';
 
-    // 1. Label with for="radio_id"
-    if (radio.id) {
-      const lbl = document.querySelector(`label[for="${safeEscape(radio.id)}"]`);
-      if (lbl) labelText = lbl.textContent || '';
-    }
+    // 1. Enclosing <label> takes top priority (safe even when portal repeats element IDs like rdoGender_1)
+    const parentLabel = radio.closest('label');
+    if (parentLabel) labelText = parentLabel.textContent || '';
 
-    // 2. Enclosing <label>
-    if (!labelText) {
-      const parentLabel = radio.closest('label');
-      if (parentLabel) labelText = parentLabel.textContent || '';
+    // 2. Unique label[for="radio_id"] (skip if multiple radios in form share the same duplicate id)
+    if (!labelText && radio.id) {
+      const sameIdCount = document.querySelectorAll(`input[id="${safeEscape(radio.id)}"]`).length;
+      if (sameIdCount <= 1) {
+        const lbl = document.querySelector(`label[for="${safeEscape(radio.id)}"]`);
+        if (lbl) labelText = lbl.textContent || '';
+      }
     }
 
     // 3. Next adjacent sibling text or element
@@ -108,7 +109,7 @@ export class RadioHandler implements ControlHandler {
         }
       }
 
-      // 3. Substring match (with gender safety guard)
+      // 3. Substring match (with gender, short-token, and polarity safety guards)
       if (
         (normTarget === 'male' && (val === 'female' || label.toLowerCase().includes('female'))) ||
         (normTarget === 'female' && (val === 'm' || (val === 'male' && !val.includes('female')) || (label.toLowerCase().startsWith('male') && !label.toLowerCase().includes('female'))))
@@ -116,11 +117,20 @@ export class RadioHandler implements ControlHandler {
         continue;
       }
 
-      if (
-        (val && (val.includes(normTarget) || normTarget.includes(val))) ||
-        (label && (label.includes(normTarget) || normTarget.includes(label)))
-      ) {
-        return radio;
+      if (normTarget.length >= 3) {
+        const hasNegPolarity = (s: string) =>
+          /\b(?:non|not|unmarried)\b|\bnon(?=departmental|quota|govt|government|cadre)/i.test(s);
+        const valMatch =
+          val.length >= 3 &&
+          hasNegPolarity(normTarget) === hasNegPolarity(val) &&
+          (val.includes(normTarget) || normTarget.includes(val));
+        const labelMatch =
+          label.length >= 3 &&
+          hasNegPolarity(normTarget) === hasNegPolarity(label) &&
+          (label.includes(normTarget) || normTarget.includes(label));
+        if (valMatch || labelMatch) {
+          return radio;
+        }
       }
     }
 
@@ -167,7 +177,9 @@ export class RadioHandler implements ControlHandler {
         matchedRadio.checked = true;
       }
 
-      // Dispatch standard user interaction events
+      // Dispatch standard user interaction events including click for inline onclick="..." portal handlers
+      matchedRadio.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      matchedRadio.checked = true;
       matchedRadio.dispatchEvent(new Event('input', { bubbles: true }));
       matchedRadio.dispatchEvent(new Event('change', { bubbles: true }));
 

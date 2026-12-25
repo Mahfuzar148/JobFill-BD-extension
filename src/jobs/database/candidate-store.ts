@@ -1,5 +1,6 @@
 import { SharedStoreCrud } from './job-repository';
 import { activeCandidateId, candidateKey } from './active-candidate';
+import { notifyCloudBackupChange } from '../../cloud/firebase-config';
 export { activeCandidateId, activeCandidateKey } from './active-candidate';
 
 // Keep the existing IndexedDB keyPath. Only the on-disk key is scoped, never the job ID sent to a portal.
@@ -29,13 +30,16 @@ export class CandidateStore<T extends Owned> {
     const id = String(item[this.field]);
     if (profileId) {
       await this.raw.put({ ...item, profileId, sourceKey: id, [this.field]: candidateKey(id, profileId) });
+      void notifyCloudBackupChange(false);
       return { ...item, profileId };
     }
     await this.raw.put(item);
+    void notifyCloudBackupChange(false);
     return item;
   }
   async remove(id: string) {
     await this.raw.remove(candidateKey(id, await activeCandidateId()));
+    void notifyCloudBackupChange(false);
   }
   async unassigned(): Promise<T[]> {
     if (!await activeCandidateId()) return [];

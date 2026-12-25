@@ -112,7 +112,7 @@ export function buildPrintableBioDataHtml(
     <tr><th>Mother's Name</th><td>${esc(p.motherNameEn)} ${p.motherNameBn ? `(${esc(p.motherNameBn)})` : ''}</td></tr>
     <tr><th>Gender / Religion</th><td>${esc(p.gender || '-')} / ${esc(p.religion || '-')}</td></tr>
     <tr><th>Nationality / Marital Status</th><td>${esc(p.nationality || 'Bangladeshi')} / ${esc(p.maritalStatus || '-')}</td></tr>
-    <tr><th>Quota / Departmental</th><td>${esc(p.quota || 'General')} / ${esc(p.departmentalStatus || 'No')}</td></tr>
+    <tr><th>Quota / Departmental</th><td>${esc(p.quota || 'General')} / ${esc(p.departmentalStatus || 'Not Applicable')}</td></tr>
   </table>
 
   <h3>Address Details</h3>

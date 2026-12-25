@@ -56,11 +56,45 @@ export const App: React.FC = () => {
     password: string;
   } | null>(null);
   const [credFillStatus, setCredFillStatus] = useState('');
+  const [cloudUserLabel, setCloudUserLabel] = useState('');
+  const [cloudSyncActive, setCloudSyncActive] = useState(false);
 
   useEffect(() => {
     loadProfiles();
     scanActiveTab();
     loadJobHubSummary();
+    if (!firebaseBackupEnabled) return;
+    let active = true;
+    let unsubAuth: (() => void) | undefined;
+    const syncBackupBadge = (uid?: string) => {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get(firebaseBackupStatusKey, (res) => {
+          if (!active) return;
+          const st = res?.[firebaseBackupStatusKey];
+          setCloudSyncActive(Boolean(uid && st?.uid === uid && !st?.problem));
+        });
+      }
+    };
+    void (async () => {
+      try {
+        const [{ onAuthStateChanged }, { firebaseAuth }] = await Promise.all([
+          import('firebase/auth/web-extension'),
+          import('../cloud/firebase-client'),
+        ]);
+        if (!active) return;
+        unsubAuth = onAuthStateChanged(firebaseAuth, (u) => {
+          if (!active) return;
+          setCloudUserLabel(u ? (u.email || u.displayName || 'Signed in') : '');
+          syncBackupBadge(u?.uid);
+        });
+      } catch {
+        // Safe fallback when offline or Firebase unconfigured.
+      }
+    })();
+    return () => {
+      active = false;
+      unsubAuth?.();
+    };
   }, []);
 
   const loadJobHubSummary = async () => {
@@ -279,6 +313,7 @@ export const App: React.FC = () => {
             platform: response.platform || 'Teletalk',
             pageType: response.pageTitle || 'Application Form',
             urlHost: urlObj?.hostname || 'Web Form',
+            scanPending: Boolean(response.scanPending),
           });
           setTotalDetected(response.totalDetected || 0);
           setMatchedCount(response.matchedCount || response.totalMatchable || 0);
@@ -602,14 +637,32 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenDashboard('backup')}
-          className="flex items-center gap-2.5 px-4 py-2 text-left text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-b border-emerald-200"
+          className={`flex items-center gap-2.5 px-4 py-2 text-left border-b cursor-pointer ${
+            cloudSyncActive
+              ? 'text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+              : cloudUserLabel
+                ? 'text-amber-950 bg-amber-50 hover:bg-amber-100 border-amber-200'
+                : 'text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+          }`}
         >
-          <CloudUpload className="h-5 w-5 text-emerald-700" />
-          <span className="flex-1">
-            <span className="block text-xs font-bold">Google / Email sign-in</span>
-            <span className="block text-[11px] text-emerald-800">Cloud backup &amp; restore · প্রোফাইল ব্যাকআপ</span>
+          <CloudUpload className={`h-5 w-5 ${cloudUserLabel && !cloudSyncActive ? 'text-amber-700' : 'text-emerald-700'}`} />
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-bold truncate">
+              {cloudSyncActive
+                ? `Synced: ${cloudUserLabel}`
+                : cloudUserLabel
+                  ? `Signed in: ${cloudUserLabel}`
+                  : 'Google · Facebook · Gmail Sign-in'}
+            </span>
+            <span className={`block text-[11px] truncate ${cloudUserLabel && !cloudSyncActive ? 'text-amber-800' : 'text-emerald-800'}`}>
+              {cloudSyncActive
+                ? 'অটো-ব্যাকআপ চালু ✓ · আনইনস্টল হলেও তথ্য ফিরবে'
+                : cloudUserLabel
+                  ? 'ব্যাকআপ সক্রিয় বা রিস্টোর করতে ক্লিক করুন →'
+                  : 'সাইন ইন করে আগের তথ্য ফিরিয়ে আনুন ও ব্যাকআপ রাখুন'}
+            </span>
           </span>
-          <ExternalLink className="h-4 w-4" />
+          <ExternalLink className="h-4 w-4 shrink-0" />
         </button>
       )}
 

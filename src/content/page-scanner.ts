@@ -13,7 +13,7 @@ import { ValueNormalizer } from '../intelligence/value-normalizer';
 import { FillPlanItem } from '../validation/verification-engine';
 import { FieldStatus, DiagnosticFieldStatus } from '../types/field-status';
 import { resolveSiteAdapter } from '../adapters/adapter-registry';
-import { PETROBANGLA_FIELD_MAPS } from '../adapters/petrobangla/petrobangla.field-map';
+import type { AdapterFieldRule } from '../adapters/types';
 import { ControlHandlerRouter, CheckboxHandler, SelectHandler } from '../handlers';
 import { UniversalSemanticEngine } from '../intelligence/universal-semantic-engine';
 import { FormSectionEngine } from '../intelligence/form-section-engine';
@@ -87,7 +87,7 @@ export function toCanonicalProfile(p: UserProfile): MasterCanonicalProfile {
         email: p.personal.email || '',
       },
       quota: p.personal.quota || '',
-      departmentalStatus: p.personal.departmentalStatus || 'No',
+      departmentalStatus: p.personal.departmentalStatus || 'Not Applicable',
     },
     address: {
       present: {
@@ -135,6 +135,7 @@ export function toCanonicalProfile(p: UserProfile): MasterCanonicalProfile {
       ssc: {
         examination: p.ssc?.examination || '',
         board: p.ssc?.board || '',
+        institution: p.ssc?.institution || '',
         roll: p.ssc?.rollNumber || '',
         registration: p.ssc?.registrationNumber || '',
         group: p.ssc?.groupSubject || '',
@@ -142,10 +143,12 @@ export function toCanonicalProfile(p: UserProfile): MasterCanonicalProfile {
         gpa: p.ssc?.gpa || '',
         gpaScale: p.ssc?.gpaScale || '5.0',
         passingYear: p.ssc?.passingYear || '',
+        resultPublishDate: p.ssc?.resultPublishDate || '',
       },
       hsc: {
         examination: p.hsc?.examination || '',
         board: p.hsc?.board || '',
+        institution: p.hsc?.institution || '',
         roll: p.hsc?.rollNumber || '',
         registration: p.hsc?.registrationNumber || '',
         group: p.hsc?.groupSubject || '',
@@ -153,31 +156,40 @@ export function toCanonicalProfile(p: UserProfile): MasterCanonicalProfile {
         gpa: p.hsc?.gpa || '',
         gpaScale: p.hsc?.gpaScale || '5.0',
         passingYear: p.hsc?.passingYear || '',
+        resultPublishDate: p.hsc?.resultPublishDate || '',
       },
-      graduation: p.graduation
-        ? {
-            degree: p.graduation.examination || '',
-            subject: p.graduation.subjectDegree || '',
-            institution: p.graduation.universityInstitute || '',
-            result: p.graduation.resultType || '',
-            gpa: p.graduation.gpa || '',
-            gpaScale: p.graduation.gpaScale || '4.0',
-            passingYear: p.graduation.passingYear || '',
-            courseDuration: p.graduation.courseDuration || '',
-          }
-        : undefined,
-      masters: p.masters
-        ? {
-            degree: p.masters.examination || '',
-            subject: p.masters.subjectDegree || '',
-            institution: p.masters.universityInstitute || '',
-            result: p.masters.resultType || '',
-            gpa: p.masters.gpa || '',
-            gpaScale: p.masters.gpaScale || '4.0',
-            passingYear: p.masters.passingYear || '',
-            courseDuration: p.masters.courseDuration || '',
-          }
-        : undefined,
+      graduation:
+        (p.hasGraduation !== false ||
+          Boolean(p.graduation?.gpa?.trim() || p.graduation?.passingYear?.trim())) &&
+        p.graduation
+          ? {
+              degree: p.graduation.examination || '',
+              subject: p.graduation.subjectDegree || '',
+              institution: p.graduation.universityInstitute || '',
+              result: p.graduation.resultType || '',
+              gpa: p.graduation.gpa || '',
+              gpaScale: p.graduation.gpaScale || '4.0',
+              passingYear: p.graduation.passingYear || '',
+              courseDuration: p.graduation.courseDuration || '',
+              resultPublishDate: p.graduation.resultPublishDate || '',
+            }
+          : undefined,
+      masters:
+        (p.hasMasters ||
+          Boolean(p.masters?.gpa?.trim() || p.masters?.passingYear?.trim())) &&
+        p.masters
+          ? {
+              degree: p.masters.examination || '',
+              subject: p.masters.subjectDegree || '',
+              institution: p.masters.universityInstitute || '',
+              result: p.masters.resultType || '',
+              gpa: p.masters.gpa || '',
+              gpaScale: p.masters.gpaScale || '4.0',
+              passingYear: p.masters.passingYear || '',
+              courseDuration: p.masters.courseDuration || '',
+              resultPublishDate: p.masters.resultPublishDate || '',
+            }
+          : undefined,
     },
     experiences: (p.jobExperiences || []).map((exp, idx) => ({
       id: exp.id || `exp_${idx}`,
@@ -218,6 +230,43 @@ export function toCanonicalProfile(p: UserProfile): MasterCanonicalProfile {
   };
 }
 
+function matchAdapterFieldMappings(
+  rules: AdapterFieldRule[] | undefined,
+  evidence: FieldEvidence
+): string | null {
+  if (!rules || rules.length === 0) return null;
+  const elName = (evidence.name || '').trim().toLowerCase();
+  const elId = (evidence.id || '').trim().toLowerCase();
+  if (!elName && !elId) return null;
+
+  const context = `${evidence.legend} ${evidence.tableHeader} ${evidence.parentContextText}`.toLowerCase();
+  const elType = (evidence.inputType || '').toLowerCase();
+
+  for (const rule of rules) {
+    const matchesName = elName ? rule.fieldNames.some((n) => n.trim().toLowerCase() === elName) : false;
+    const matchesId = elId ? rule.fieldIds.some((id) => id.trim().toLowerCase() === elId) : false;
+    if (!matchesName && !matchesId) continue;
+
+    if (rule.inputType) {
+      const expected = rule.inputType.toLowerCase();
+      const compatible =
+        elType === expected ||
+        (expected === 'text' && ['email', 'tel', 'number', 'date', 'url'].includes(elType)) ||
+        (expected === 'select' && elType === 'custom-dropdown');
+      if (!compatible) continue;
+    }
+
+    if (rule.sectionHint === 'address_present' && context.includes('permanent') && !context.includes('present')) continue;
+    if (rule.sectionHint === 'address_permanent' && context.includes('present') && !context.includes('permanent')) continue;
+    if (rule.sectionHint === 'ssc' && /\bhsc\b/.test(context) && !/\bssc\b/.test(context)) continue;
+    if (rule.sectionHint === 'hsc' && /\bssc\b/.test(context) && !/\bhsc\b/.test(context)) continue;
+
+    return rule.canonicalKey;
+  }
+
+  return null;
+}
+
 export class PageScanner {
   public static async scanPage(profile: UserProfile): Promise<PageScanResult> {
     // 1. Trigger conditional section reveals based on applicant profile
@@ -234,7 +283,6 @@ export class PageScanner {
     ).filter((el) => FieldExtractor.isSafeEditableField(el));
 
     const siteAdapter = resolveSiteAdapter(window.location.href, document);
-    const isPetroBanglaSite = siteAdapter?.id === 'petrobangla';
 
     const seenRadioGroups = new Set<string>();
 
@@ -255,30 +303,57 @@ export class PageScanner {
       let isAmbiguous = false;
       let ambiguityReason = '';
 
-      // Check 1: Adaptive Mapping Memory
+      // Check 1: Adapter-scoped field mapping hook (strictly isolated to the matched portal adapter)
       const fp = extractElementFingerprint(el, evidence.parentContextText);
-      const learned = await MappingRepository.findMapping(fp);
-      if (learned && learned.canonicalKey) {
-        matchedCanonicalId = learned.canonicalKey;
-        const learnedExp: MatchExplanation = {
-          detectedLabel: evidence.label || evidence.name || 'Learned Field',
-          elementSelector: evidence.selector,
-          selectedCanonicalId: learned.canonicalKey,
-          matchScore: 100,
-          decisionTier: 'HIGH_CONFIDENCE',
-          confidencePercent: 100,
-          hierarchyContext: evidence.parentContextText,
-          supportingEvidence: ['Learned Adaptive Mapping Memory'],
-          penalties: [],
-          alternativeCandidates: [],
-          isSafeToAutofill: true,
-          requiresUserConfirmation: false,
-        };
-        explanations.set(evidence.selector, learnedExp);
+      let explanation: MatchExplanation | undefined;
+      if (siteAdapter) {
+        const adapterCanonicalId =
+          siteAdapter.resolveFieldKey?.(evidence) ||
+          matchAdapterFieldMappings(siteAdapter.fieldMappings, evidence);
+        if (adapterCanonicalId) {
+          matchedCanonicalId = adapterCanonicalId;
+          explanation = {
+            detectedLabel: evidence.label || evidence.name || 'Adapter Field',
+            elementSelector: evidence.selector,
+            selectedCanonicalId: adapterCanonicalId,
+            matchScore: 98,
+            decisionTier: 'HIGH_CONFIDENCE',
+            confidencePercent: 98,
+            hierarchyContext: evidence.parentContextText,
+            supportingEvidence: [`Adapter Rule (${siteAdapter.id})`],
+            penalties: [],
+            alternativeCandidates: [],
+            isSafeToAutofill: true,
+            requiresUserConfirmation: false,
+          };
+          explanations.set(evidence.selector, explanation);
+        }
+      }
+
+      // Fall back to learned mappings only when the site's explicit rules do not match.
+      if (!matchedCanonicalId) {
+        const learned = await MappingRepository.findMapping(fp);
+        if (learned && learned.canonicalKey) {
+          matchedCanonicalId = learned.canonicalKey;
+          const learnedExp: MatchExplanation = {
+            detectedLabel: evidence.label || evidence.name || 'Learned Field',
+            elementSelector: evidence.selector,
+            selectedCanonicalId: learned.canonicalKey,
+            matchScore: 100,
+            decisionTier: 'HIGH_CONFIDENCE',
+            confidencePercent: 100,
+            hierarchyContext: evidence.parentContextText,
+            supportingEvidence: ['Learned Adaptive Mapping Memory'],
+            penalties: [],
+            alternativeCandidates: [],
+            isSafeToAutofill: true,
+            requiresUserConfirmation: false,
+          };
+          explanations.set(evidence.selector, learnedExp);
+        }
       }
 
       // Check 2: Universal Matcher with Rigorous Context Analysis
-      let explanation: MatchExplanation | undefined;
       if (!matchedCanonicalId) {
         explanation = DecisionEngine.decide(evidence);
         explanations.set(evidence.selector, explanation);
@@ -368,8 +443,12 @@ export class PageScanner {
       let hasDocumentAvailabilitySetting = false;
       let isNoQuota = false;
       const isQuotaCategory = matchedCanonicalId === 'applicant.quota' || matchedCanonicalId === 'quota.category';
+      const isBbQuotaClaim = Boolean(matchedCanonicalId?.startsWith('bb.quota.'));
       if (matchedCanonicalId) {
-        if (
+        const adapterFieldValue = siteAdapter?.resolveFieldValue?.(matchedCanonicalId, profile, evidence);
+        if (adapterFieldValue !== undefined) {
+          proposedVal = adapterFieldValue;
+        } else if (
           matchedCanonicalId === 'contact.confirmMobile' ||
           matchedCanonicalId === 'contact.alternateMobile' ||
           matchedCanonicalId === 'candidate.confirmMobile'
@@ -443,13 +522,16 @@ export class PageScanner {
           proposedVal = ValueNormalizer.toEnglishNumerals(proposedVal.trim());
         }
 
-        // Date format normalization for target element (DD-MM-YYYY vs YYYY-MM-DD)
+        // Date format normalization for target element (DD-MM-YYYY vs DD/MM/YYYY vs YYYY-MM-DD)
         if (
           matchedCanonicalId.includes('dateOfBirth') ||
           matchedCanonicalId.includes('dob') ||
           matchedCanonicalId.includes('Date')
         ) {
-          proposedVal = ValueNormalizer.formatDateForTarget(proposedVal, evidence.inputType, evidence.placeholder);
+          const dateFormatHint = [evidence.placeholder, evidence.tableHeader, evidence.label]
+            .filter(Boolean)
+            .join(' ');
+          proposedVal = ValueNormalizer.formatDateForTarget(proposedVal, evidence.inputType, dateFormatHint);
         }
 
         // Coordinate Day/Month/Year components using CompositeFieldAdapter
@@ -506,11 +588,18 @@ export class PageScanner {
             proposedVal = ValueNormalizer.truncate(proposedVal, evidence.maxLength);
           }
         }
+
+        if (siteAdapter?.transformProposedValue) {
+          proposedVal = siteAdapter.transformProposedValue(matchedCanonicalId, proposedVal, el, evidence);
+        }
       }
 
       // Conflict detection using specialized control handler
       const handler = ControlHandlerRouter.getHandler(el);
-      const currentVal = handler.getCurrentValue(el);
+      let currentVal = handler.getCurrentValue(el);
+      if (siteAdapter?.id === 'bangladesh_bank' && matchedCanonicalId?.endsWith('.passingYear') && currentVal === '0') {
+        currentVal = '';
+      }
       const isCorrect = handler.isAlreadyCorrect(el, proposedVal);
       const isDeclaration =
         handler instanceof CheckboxHandler &&
@@ -569,12 +658,7 @@ export class PageScanner {
         diagnosticStatus = 'Already Correct';
         statusReason = 'Field on website already contains the saved profile value.';
         isApproved = false; // No need to overwrite
-      } else if (evidence.isDisabled || evidence.isReadOnly) {
-        status = 'Unsupported Field';
-        diagnosticStatus = 'Unsupported Control';
-        statusReason = 'Unsupported Control: Field is currently disabled or read-only on the website.';
-        isApproved = false;
-      } else if (isQuotaCategory && !isNoQuota) {
+      } else if ((isQuotaCategory && !isNoQuota) || (isBbQuotaClaim && proposedVal === 'Yes')) {
         // Special quota claims require confirmation for the application.
         status = 'User Confirmation Required';
         diagnosticStatus = 'User Confirmation Required';
@@ -666,6 +750,13 @@ export class PageScanner {
   ): Promise<{ addressResolved: boolean; educationResolved: boolean }> {
     let addressResolved = false;
     let educationResolved = false;
+
+    const adapter = resolveSiteAdapter(typeof window !== 'undefined' ? window.location.href : '', doc);
+    if (adapter.resolveCascadingFields) {
+      const adapterResult = await adapter.resolveCascadingFields(doc, profile);
+      addressResolved = adapterResult.addressResolved;
+      educationResolved = adapterResult.educationResolved;
+    }
 
     // 1. Present Address Cascading: Division -> District -> Upazila
     const presDiv = doc.querySelector<HTMLSelectElement>(

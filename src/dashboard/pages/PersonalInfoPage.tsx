@@ -361,15 +361,16 @@ export const PersonalInfoPage: React.FC<PersonalInfoPageProps> = ({ profile, onC
               Departmental Status (বিভাগীয় প্রার্থী)
             </label>
             <select
-              value={p.departmentalStatus}
+              value={!p.departmentalStatus || p.departmentalStatus === 'No' ? 'Not Applicable' : p.departmentalStatus}
               onChange={(e) => handleChange('departmentalStatus', e.target.value)}
               className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:border-petro-600 focus:ring-1 focus:ring-petro-600"
             >
-              <option value="No">No (না)</option>
+              <option value="Not Applicable">Not Applicable (প্রযোজ্য নয়)</option>
               <option value="Yes">Yes (বিভাগীয় প্রার্থী)</option>
               <option value="Government Employee">Government Employee (সরকারি কর্মচারী)</option>
               <option value="Semi-Government Employee">Semi-Government Employee</option>
-              <option value="Autonomous Body">Autonomous Body (স্বায়ত্বশাসিত প্রতিষ্ঠান)</option>
+              <option value="Autonomous Body">Autonomous Body (স্বায়ত্তশাসিত প্রতিষ্ঠান)</option>
+              <option value="Departmental Candidate">Departmental Candidate (বিভাগীয় প্রার্থী)</option>
             </select>
           </div>
 

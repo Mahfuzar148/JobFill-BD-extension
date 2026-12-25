@@ -453,8 +453,10 @@ export class VerificationEngine {
         if (normPrimary && normConfirm !== normPrimary) {
           if (confirmMobileItem.status === 'Filled') {
             report.successfullyFilled = Math.max(0, report.successfullyFilled - 1);
-            report.failedVerification++;
+          } else if (confirmMobileItem.status === 'Already Correct') {
+            report.alreadyCorrect = Math.max(0, report.alreadyCorrect - 1);
           }
+          report.failedVerification++;
           confirmMobileItem.status = 'Fill Failed';
           confirmMobileItem.diagnosticStatus = 'Fill Failed';
           confirmMobileItem.verificationMessage = `Confirm Mobile ("${confirmDomVal}") does not match primary Mobile ("${primaryDomVal}").`;

@@ -27,7 +27,7 @@ export const createEmptyProfile = (name = 'Default Profile', createdAt = new Dat
     confirmMobile: '',
     email: '',
     quota: '',
-    departmentalStatus: 'No',
+    departmentalStatus: 'Not Applicable',
     employmentStatus: 'Unemployed',
   },
   address: {
@@ -68,6 +68,7 @@ export const createEmptyProfile = (name = 'Default Profile', createdAt = new Dat
     gpa: '',
     gpaScale: '5.00',
     passingYear: '',
+    resultPublishDate: '',
   },
   hsc: {
     examination: 'HSC',
@@ -80,6 +81,7 @@ export const createEmptyProfile = (name = 'Default Profile', createdAt = new Dat
     gpa: '',
     gpaScale: '5.00',
     passingYear: '',
+    resultPublishDate: '',
   },
   hasGraduation: true,
   graduation: {
@@ -99,6 +101,7 @@ export const createEmptyProfile = (name = 'Default Profile', createdAt = new Dat
     appearedStatus: false,
     examStartDate: '',
     examEndDate: '',
+    resultPublishDate: '',
   },
   hasMasters: false,
   masters: {
@@ -118,6 +121,7 @@ export const createEmptyProfile = (name = 'Default Profile', createdAt = new Dat
     appearedStatus: false,
     examStartDate: '',
     examEndDate: '',
+    resultPublishDate: '',
   },
   additionalQualifications: [],
   hasJobExperience: false,
@@ -210,7 +214,7 @@ export const sampleDemoProfile: UserProfile =
     confirmMobile: '01712345678',
     email: 'applicant.demo@example.com',
     quota: 'General',
-    departmentalStatus: 'No',
+    departmentalStatus: 'Not Applicable',
     employmentStatus: 'Private',
   },
   address: {

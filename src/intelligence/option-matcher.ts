@@ -66,7 +66,9 @@ export class OptionMatcher {
     }
 
     // 4. Bilingual dictionary equivalence (Districts, Upazilas, Boards, Results, Quotas, Genders)
-    for (const [, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+    const isQuota = /quota/i.test(`${select.name} ${select.id}`);
+    for (const [group, aliases] of Object.entries(BILINGUAL_EQUIVALENTS)) {
+      if (group === 'general_quota' && !isQuota) continue;
       const targetMatchesGroup = aliases.some(
         (a) => ValueNormalizer.cleanText(a) === normTarget || stripKey(a) === keyTarget
       );
@@ -92,25 +94,51 @@ export class OptionMatcher {
     }
 
     // 5. Numeric / Scale matching (GPA 5.00 vs 5, GPA 4.00 vs 4)
-    if (normTarget.includes('5') || keyTarget === '500') {
-      const opt5 = options.find((o) => o.text.includes('5') || o.value.includes('5'));
+    const isGpaKeywordTarget = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(englishTarget);
+    const isGpaScale5 =
+      /^5(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)5(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const isGpaScale4 =
+      /^4(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)4(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const matchesScaleOption = (o: HTMLOptionElement, digit: '4' | '5') => {
+      const txt = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.text));
+      const val = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.value));
+      const hasScaleWord = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(txt) || /(?:c?gpa|scale|out of)/i.test(val);
+      const exactScale = new RegExp(`^${digit}(?:\\s+0+)?$`);
+      const scaleWithDigit = new RegExp(`(?:^|\\s)${digit}(?:\\s+0+)?(?:\\s|$)`);
+      return exactScale.test(txt) || exactScale.test(val) || (hasScaleWord && (scaleWithDigit.test(txt) || scaleWithDigit.test(val)));
+    };
+    if (isGpaScale5) {
+      const opt5 = options.find((o) => matchesScaleOption(o, '5'));
       if (opt5) return { value: opt5.value, text: opt5.text, confidence: 85 };
     }
-    if (normTarget.includes('4') || keyTarget === '400') {
-      const opt4 = options.find((o) => o.text.includes('4') || o.value.includes('4'));
+    if (isGpaScale4) {
+      const opt4 = options.find((o) => matchesScaleOption(o, '4'));
       if (opt4) return { value: opt4.value, text: opt4.text, confidence: 85 };
     }
 
-    // 6. Substring inclusion match (guarded against cross-examination mis-matches)
+    // 6. Substring inclusion match (guarded against cross-examination, short-token, gender, and polarity mismatches)
     const isExamTarget = ['ssc', 'hsc', 'dakhil', 'alim'].includes(keyTarget);
-    if (!isExamTarget) {
+    if (!isExamTarget && normTarget.length >= 3) {
+      const hasNegPolarity = (s: string) =>
+        /\b(?:non|not|unmarried)\b|\bnon(?=departmental|quota|govt|government|cadre)/i.test(s);
+      const hasGenderConflict = (a: string, b: string) =>
+        (a === 'male' && b.includes('female')) || (b === 'male' && a.includes('female'));
       for (const opt of options) {
         const normVal = ValueNormalizer.cleanText(opt.value);
         const normText = ValueNormalizer.cleanText(opt.text);
-        if (
-          (normVal && (normVal.includes(normTarget) || normTarget.includes(normVal))) ||
-          (normText && (normText.includes(normTarget) || normTarget.includes(normText)))
-        ) {
+        const valMatch =
+          normVal.length >= 3 &&
+          !hasGenderConflict(normTarget, normVal) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normVal) &&
+          (normVal.includes(normTarget) || normTarget.includes(normVal));
+        const textMatch =
+          normText.length >= 3 &&
+          !hasGenderConflict(normTarget, normText) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normText) &&
+          (normText.includes(normTarget) || normTarget.includes(normText));
+        if (valMatch || textMatch) {
           return { value: opt.value, text: opt.text, confidence: 80 };
         }
       }

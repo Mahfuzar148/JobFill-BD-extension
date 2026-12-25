@@ -61,11 +61,13 @@ export const SUPPORTED_RECRUITMENT_HOST_SUFFIXES = [
   '.org.bd',
   '.ac.bd',
   '.edu.bd',
+  '.iba-du.edu',
   '.bdjobs.com',
 ] as const;
 
 export const SUPPORTED_RECRUITMENT_EXACT_HOSTS = [
   'teletalk.com.bd',
+  'iba-du.edu',
   'bdjobs.com',
   '127.0.0.1',
   'localhost',

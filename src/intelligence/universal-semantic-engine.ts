@@ -189,9 +189,10 @@ export class UniversalSemanticEngine {
         evidenceList.push(`Section Context Aligned: [${formSection.canonicalSectionName}] (+20 pts)`);
       } else if (
         // Severe penalties for cross-section collisions
-        (fieldSec === 'ssc' && targetSec === 'hsc_level') ||
-        (fieldSec === 'hsc' && targetSec === 'ssc_level') ||
-        (fieldSec === 'graduation' && (targetSec === 'ssc_level' || targetSec === 'hsc_level')) ||
+        (fieldSec === 'ssc' && (targetSec === 'hsc_level' || targetSec === 'graduation_level' || targetSec === 'masters_level')) ||
+        (fieldSec === 'hsc' && (targetSec === 'ssc_level' || targetSec === 'graduation_level' || targetSec === 'masters_level')) ||
+        (fieldSec === 'graduation' && (targetSec === 'ssc_level' || targetSec === 'hsc_level' || targetSec === 'masters_level')) ||
+        (fieldSec === 'masters' && (targetSec === 'ssc_level' || targetSec === 'hsc_level' || targetSec === 'graduation_level')) ||
         (field.canonicalId.includes('present') && targetSec === 'permanent_address') ||
         (field.canonicalId.includes('permanent') && targetSec === 'present_address') ||
         (field.canonicalId.includes('.bn') && !targetSec.includes('bangla') && normLabel.includes('english')) ||

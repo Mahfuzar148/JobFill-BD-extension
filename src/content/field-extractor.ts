@@ -136,8 +136,12 @@ export class FieldExtractor {
       if (parentLabel) label = parentLabel.textContent || '';
     }
     if (!label && ariaLabelledBy) {
-      const labelledEl = document.getElementById(ariaLabelledBy);
-      if (labelledEl) label = labelledEl.textContent || '';
+      const labelledText = ariaLabelledBy
+        .split(/\s+/)
+        .map((refId) => document.getElementById(refId)?.textContent?.trim() || '')
+        .filter(Boolean)
+        .join(' ');
+      if (labelledText) label = labelledText;
     }
     if (!label) {
       const prevEl = el.previousElementSibling;
@@ -145,6 +149,22 @@ export class FieldExtractor {
         const prevFor = prevEl.getAttribute('for');
         if (!prevFor || prevFor === id) {
           label = prevEl.textContent || '';
+        }
+      }
+    }
+    if (!label) {
+      // Modern Bootstrap/Tailwind/React wrapper fallback when container wraps a single field control
+      const fieldGroup = el.closest('.form-group, .mb-3, .form-field, .field-wrapper, .field-row, .input-group, .control-group');
+      if (fieldGroup) {
+        const groupControls = fieldGroup.querySelectorAll('input:not([type="hidden"]), select, textarea');
+        if (groupControls.length === 1) {
+          const groupLabel = fieldGroup.querySelector('label, .field-label, .control-label, .col-form-label');
+          if (groupLabel && !groupLabel.contains(el)) {
+            const lblFor = groupLabel.getAttribute('for');
+            if (!lblFor || !id || lblFor === id) {
+              label = groupLabel.textContent || '';
+            }
+          }
         }
       }
     }
@@ -157,25 +177,125 @@ export class FieldExtractor {
       if (legendEl) legend = legendEl.textContent || '';
     }
 
-    // Evidence 9: Table Header
+    // Evidence 9: Table Header (handles both two-column Label:Control tables and multi-column colspan/rowspan grids)
     let tableHeader = '';
     const td = el.closest('td');
     if (td) {
-      // Look at previous sibling TD, skipping spacer/colon cells (e.g. <td>:</td> on Teletalk forms)
+      const tr = td.closest('tr');
+      // Only treat previous sibling TD as field label when it directly precedes the cell
+      // (skipping at most punctuation/colon spacer cells) and does NOT contain or sit after other form controls.
       let prevTd = td.previousElementSibling;
-      while (prevTd && !/[a-zA-Z0-9\u0980-\u09FF]/.test(prevTd.textContent || '')) {
+      while (prevTd) {
+        if (prevTd.querySelector('input:not([type="hidden"]), select, textarea')) {
+          prevTd = null;
+          break;
+        }
+        if (/[a-zA-Z0-9\u0980-\u09FF]/.test(prevTd.textContent || '')) {
+          break;
+        }
         prevTd = prevTd.previousElementSibling;
       }
+      const hasExplicitFieldLabel = Boolean(label);
       if (prevTd) {
         tableHeader = (prevTd.textContent || '').trim();
-        if (!label) label = tableHeader;
+        if (!hasExplicitFieldLabel) label = tableHeader;
       }
-      // Look at column TH in table
+
+      // Compute 2D header grid accounting for colSpan / rowSpan (e.g. Grade colspan="2" over GPA/CGPA & Out of)
       const table = el.closest('table');
-      if (table) {
-        const colIdx = Array.from(td.parentElement?.children || []).indexOf(td);
-        const th = table.querySelectorAll('th')[colIdx];
-        if (th) tableHeader = `${tableHeader} ${th.textContent || ''}`.trim();
+      if (table && tr) {
+        const rows = Array.from(table.querySelectorAll('tr')).filter((row) => row.closest('table') === table);
+        const grid: Array<Array<HTMLTableCellElement | null>> = [];
+        let targetVisualCol = -1;
+        let targetRowIdx = -1;
+
+        for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+          if (!grid[rIdx]) grid[rIdx] = [];
+          let cIdx = 0;
+          const cells = Array.from(rows[rIdx].children).filter(
+            (c): c is HTMLTableCellElement => c.tagName === 'TD' || c.tagName === 'TH'
+          );
+          for (const cell of cells) {
+            while (grid[rIdx][cIdx]) cIdx++;
+            const rowSpan = Math.max(1, Number(cell.getAttribute('rowspan') || 1));
+            const colSpan = Math.max(1, Number(cell.getAttribute('colspan') || 1));
+            if (cell === td) {
+              targetVisualCol = cIdx;
+              targetRowIdx = rIdx;
+            }
+            for (let dr = 0; dr < rowSpan; dr++) {
+              if (!grid[rIdx + dr]) grid[rIdx + dr] = [];
+              for (let dc = 0; dc < colSpan; dc++) {
+                grid[rIdx + dr][cIdx + dc] = cell;
+              }
+            }
+            cIdx += colSpan;
+          }
+        }
+
+        const rowHasInteractiveControl = (rowEl: HTMLTableRowElement): boolean =>
+          Array.from(rowEl.children).some((c) =>
+            Boolean(c.querySelector('input:not([type="hidden"]), select, textarea'))
+          );
+
+        const colHeaders: string[] = [];
+        if (targetVisualCol >= 0 && targetRowIdx > 0) {
+          const seenHeaderCells = new Set<HTMLTableCellElement>();
+          for (let r = 0; r < targetRowIdx; r++) {
+            const headerCell = grid[r]?.[targetVisualCol];
+            if (!headerCell || seenHeaderCells.has(headerCell)) continue;
+            const hasControl = Boolean(headerCell.querySelector('input:not([type="hidden"]), select, textarea'));
+            const isExplicitHeaderRow =
+              headerCell.tagName === 'TH' ||
+              Boolean(headerCell.closest('thead')) ||
+              !rowHasInteractiveControl(rows[r]);
+            // Stop treating rows below the first data row as column headers unless marked with <th>/<thead>
+            const allRowsAboveControlFree = rows.slice(0, r + 1).every((aboveRow) => !rowHasInteractiveControl(aboveRow));
+            const inHeaderSection =
+              Boolean(headerCell.closest('thead')) || headerCell.tagName === 'TH' || r <= 1 || allRowsAboveControlFree;
+            if (inHeaderSection && !hasControl && isExplicitHeaderRow) {
+              const txt = (headerCell.textContent || '').replace(/\s+/g, ' ').trim();
+              if (txt && !colHeaders.includes(txt)) {
+                colHeaders.push(txt);
+              }
+              seenHeaderCells.add(headerCell);
+            }
+          }
+        }
+
+        // First cell in same row as level/row context (e.g. "SSC/Equivalent", "Post Graduation"),
+        // ONLY when table has column headers (matrix table) or no earlier control sits before `td` in the row.
+        const rowCells = Array.from(tr.children).filter(
+          (c): c is HTMLTableCellElement => c.tagName === 'TD' || c.tagName === 'TH'
+        );
+        const tdRowPos = rowCells.indexOf(td as HTMLTableCellElement);
+        const hasEarlierControlInRow =
+          tdRowPos > 1 &&
+          rowCells.slice(1, tdRowPos).some((c) => Boolean(c.querySelector('input:not([type="hidden"]), select, textarea')));
+        const firstCell = tr.children[0] as HTMLElement | undefined;
+        let rowLevelLabel = '';
+        if (
+          firstCell &&
+          firstCell !== td &&
+          !firstCell.querySelector('input, select, textarea') &&
+          (colHeaders.length > 0 || !hasEarlierControlInRow)
+        ) {
+          rowLevelLabel = (firstCell.textContent || '').replace(/\s+/g, ' ').trim();
+        }
+
+        if (colHeaders.length > 0) {
+          const combinedHeader = [rowLevelLabel, ...colHeaders].filter(Boolean).join(' ');
+          tableHeader =
+            tableHeader && !combinedHeader.toLowerCase().includes(tableHeader.toLowerCase())
+              ? `${tableHeader} ${combinedHeader}`.trim()
+              : combinedHeader;
+          // In a matrix table with explicit column headers, the column header is the specific field label
+          if (!hasExplicitFieldLabel) {
+            label = colHeaders[colHeaders.length - 1];
+          }
+        } else if (rowLevelLabel && !tableHeader.includes(rowLevelLabel)) {
+          tableHeader = `${tableHeader} ${rowLevelLabel}`.trim();
+        }
       }
     }
 

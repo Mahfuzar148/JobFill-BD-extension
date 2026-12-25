@@ -90,8 +90,10 @@ export const OnboardingModal: React.FC<{
                   : 'Smart Bangladesh Government Job Application Assistant. Save your profile once, and autofill across PetroBangla, Teletalk & BPSC forms.'}
               </p>
               {onRestore && <button type="button" onClick={onRestore}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
-                {language === 'bn' ? 'সাইন ইন করে আগের প্রোফাইল ফিরিয়ে আনুন' : 'Sign in to restore my profile'}
+                className="rounded-lg bg-emerald-700 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-800 cursor-pointer">
+                {language === 'bn'
+                  ? 'আগের তথ্য আছে? Google / Facebook / Gmail দিয়ে Sign In করে ফিরিয়ে আনুন'
+                  : 'Already have a backup? Sign in with Google, Facebook or Gmail'}
               </button>}
               <div className="pt-4 flex justify-center gap-4">
                 <button
@@ -244,13 +246,27 @@ export const OnboardingModal: React.FC<{
               Next <ArrowRight size={14} />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition"
-            >
-              Get Started <Sparkles size={14} />
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {onRestore && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleFinish();
+                    onRestore();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-xs font-bold transition cursor-pointer"
+                >
+                  {language === 'bn' ? 'সেভ করে ক্লাউড ব্যাকআপ চালু করুন' : 'Save & Connect Cloud Backup'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleFinish}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition cursor-pointer"
+              >
+                Get Started <Sparkles size={14} />
+              </button>
+            </div>
           )}
         </div>
       </div>

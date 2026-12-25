@@ -94,17 +94,27 @@ export class SelectHandler implements ControlHandler {
     return sawYes && sawNo;
   }
 
-  // Detects if the currently selected option is merely a default placeholder (e.g. "Select", "0", "")
+  // Detects if the currently selected option is merely a default placeholder (e.g. "Select", "--Select--", "0", "-1", "")
   public isPlaceholderOption(opt: HTMLOptionElement | undefined, index: number): boolean {
     if (!opt || opt.disabled) return true;
     if (opt.value.trim() && SelectHandler.isAbsenceLabel(opt.text)) return false;
-    if (index === 0 && (!opt.value || opt.value === '0' || opt.value === '-1')) return true;
 
     const val = (opt.value || '').trim().toLowerCase();
     const text = (opt.text || '').trim().toLowerCase();
 
+    const optIndex = index >= 0 ? index : opt.index;
+    if (optIndex === 0 && (!val || val === '0' || val === '-1' || val === '-')) return true;
+    if (
+      optIndex === 0 &&
+      /^(?:[-–—\s]*(?:select|choose|please\s*select|নির্বাচন\s*করুন|বাছাই\s*করুন)(?:\s+(?:one|option|any))?[-–—\s]*|[-–—]{2,})$/i.test(
+        text
+      )
+    ) {
+      return true;
+    }
+
     const placeholderWords = ['select', 'choose', 'none', '--', 'নির্বাচন', 'বাছাই', 'প্রযোজ্য নয়'];
-    const isValPlaceholder = val === '' || val === '0' || val === '-1' || placeholderWords.some((w) => val === w);
+    const isValPlaceholder = val === '' || val === '0' || val === '-1' || val === '-' || placeholderWords.some((w) => val === w);
     const isTextPlaceholder = placeholderWords.some((w) => text.startsWith(w) || text === w);
 
     return isValPlaceholder && isTextPlaceholder;
@@ -114,7 +124,10 @@ export class SelectHandler implements ControlHandler {
     const select = el as HTMLSelectElement;
     if (!select || !select.options) return '';
 
-    const selectedOpt = select.selectedOptions ? select.selectedOptions[0] : select.options[select.selectedIndex];
+    const selectedOpt =
+      select.selectedIndex >= 0 && select.options[select.selectedIndex]
+        ? select.options[select.selectedIndex]
+        : select.selectedOptions?.[0];
     if (!selectedOpt || this.isPlaceholderOption(selectedOpt, select.selectedIndex)) {
       return '';
     }
@@ -126,7 +139,7 @@ export class SelectHandler implements ControlHandler {
     const select = el as HTMLSelectElement;
     if (!select || !select.options || select.selectedIndex < 0) return false;
 
-    const currentOpt = select.selectedOptions ? select.selectedOptions[0] : select.options[select.selectedIndex];
+    const currentOpt = select.options[select.selectedIndex] || select.selectedOptions?.[0];
     if (this.isPlaceholderOption(currentOpt, select.selectedIndex)) {
       return false; // Not filled yet
     }
@@ -227,25 +240,52 @@ export class SelectHandler implements ControlHandler {
     if (isQuota) return null;
 
     // 5. GPA / Numeric scales (e.g. "GPA 5" or "5.00" matches "GPA (out of 5)")
-    if (normTarget.includes('5') || normTarget === '5.00' || keyTarget === '500') {
-      const opt5 = options.find((o) => o.text.includes('5') || o.value.includes('5'));
+    // Guarded so years/numbers like "2015" or "2024" never accidentally match GPA scale options.
+    const isGpaKeywordTarget = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(englishTarget);
+    const isGpaScale5 =
+      /^5(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)5(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const isGpaScale4 =
+      /^4(?:\s+0+)?$/.test(englishTarget) ||
+      (isGpaKeywordTarget && /(?:^|\s)4(?:\s+0+)?(?:\s|$)/.test(englishTarget));
+    const matchesScaleOption = (o: HTMLOptionElement, digit: '4' | '5') => {
+      const txt = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.text));
+      const val = ValueNormalizer.toEnglishNumerals(ValueNormalizer.cleanText(o.value));
+      const hasScaleWord = /(?:c?gpa|scale|out of|জিপিএ|সিজিপিএ)/i.test(txt) || /(?:c?gpa|scale|out of)/i.test(val);
+      const exactScale = new RegExp(`^${digit}(?:\\s+0+)?$`);
+      const scaleWithDigit = new RegExp(`(?:^|\\s)${digit}(?:\\s+0+)?(?:\\s|$)`);
+      return exactScale.test(txt) || exactScale.test(val) || (hasScaleWord && (scaleWithDigit.test(txt) || scaleWithDigit.test(val)));
+    };
+    if (isGpaScale5) {
+      const opt5 = options.find((o) => matchesScaleOption(o, '5'));
       if (opt5) return opt5;
     }
-    if (normTarget.includes('4') || normTarget === '4.00' || keyTarget === '400') {
-      const opt4 = options.find((o) => o.text.includes('4') || o.value.includes('4'));
+    if (isGpaScale4) {
+      const opt4 = options.find((o) => matchesScaleOption(o, '4'));
       if (opt4) return opt4;
     }
 
-    // 6. Substring inclusion match (guarded against cross-examination mis-matches)
+    // 6. Substring inclusion match (guarded against cross-examination, short-token, gender, and polarity mismatches)
     const isExamTarget = ['ssc', 'hsc', 'dakhil', 'alim'].includes(keyTarget);
-    if (!isExamTarget) {
+    if (!isExamTarget && normTarget.length >= 3) {
+      const hasNegPolarity = (s: string) =>
+        /\b(?:non|not|unmarried)\b|\bnon(?=departmental|quota|govt|government|cadre)/i.test(s);
+      const hasGenderConflict = (a: string, b: string) =>
+        (a === 'male' && b.includes('female')) || (b === 'male' && a.includes('female'));
       for (const opt of options) {
         const normVal = ValueNormalizer.cleanText(opt.value);
         const normText = ValueNormalizer.cleanText(opt.text);
-        if (
-          (normVal && (normVal.includes(normTarget) || normTarget.includes(normVal))) ||
-          (normText && (normText.includes(normTarget) || normTarget.includes(normText)))
-        ) {
+        const valMatch =
+          normVal.length >= 3 &&
+          !hasGenderConflict(normTarget, normVal) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normVal) &&
+          (normVal.includes(normTarget) || normTarget.includes(normVal));
+        const textMatch =
+          normText.length >= 3 &&
+          !hasGenderConflict(normTarget, normText) &&
+          hasNegPolarity(normTarget) === hasNegPolarity(normText) &&
+          (normText.includes(normTarget) || normTarget.includes(normText));
+        if (valMatch || textMatch) {
           return opt;
         }
       }
@@ -377,7 +417,9 @@ export class SelectHandler implements ControlHandler {
       }
 
       select.selectedIndex = matchedOpt.index;
-      matchedOpt.selected = true;
+      for (const opt of Array.from(select.options)) {
+        opt.selected = opt === matchedOpt;
+      }
 
       // Dispatch standard DOM events to trigger any cascading listeners
       select.dispatchEvent(new Event('input', { bubbles: true }));

@@ -12,7 +12,10 @@ const status = document.querySelector<HTMLElement>('#status')!;
 const phone = document.querySelector<HTMLInputElement>('#phone')!;
 // The fragment is untrusted. Only send credentials to extension IDs approved by the publisher.
 const extensionIds = new Set<string>(
-  (import.meta.env.VITE_JOBFILL_AUTH_EXTENSION_IDS || 'adgeglniobppokbfgoddfnlhadbgbmmj')
+  (
+    import.meta.env.VITE_JOBFILL_AUTH_EXTENSION_IDS ||
+    'adgeglniobppokbfgoddfnlhadbgbmmj,codkfdlmgahpbdhadkblabeihgkjnjda'
+  )
     .split(',').map((id: string) => id.trim()).filter((id: string) => /^[a-p]{32}$/.test(id))
 );
 
@@ -47,7 +50,19 @@ if ((method !== 'google' && method !== 'facebook' && method !== 'phone') || !ext
         verifier ??= new RecaptchaVerifier(auth, button, { size: 'invisible' });
         credential = (await signInWithPhoneNumber(auth, number, verifier)).verificationId;
       } else {
-        const provider = method === 'google' ? new GoogleAuthProvider() : new FacebookAuthProvider();
+        let provider: GoogleAuthProvider | FacebookAuthProvider;
+        if (method === 'google') {
+          const gp = new GoogleAuthProvider();
+          gp.addScope('email');
+          gp.addScope('profile');
+          gp.setCustomParameters({ prompt: 'select_account' });
+          provider = gp;
+        } else {
+          const fp = new FacebookAuthProvider();
+          fp.addScope('email');
+          fp.addScope('public_profile');
+          provider = fp;
+        }
         const result = await signInWithPopup(auth, provider);
         credential = method === 'google'
           ? GoogleAuthProvider.credentialFromResult(result)?.idToken
@@ -63,9 +78,13 @@ if ((method !== 'google' && method !== 'facebook' && method !== 'phone') || !ext
       verifier?.clear();
       verifier = undefined;
       if (code === 'auth/operation-not-allowed' && method === 'facebook') {
-        status.textContent = 'Facebook sign-in needs to be enabled by the JobFill BD administrator.';
+        status.textContent = 'Facebook sign-in is not yet enabled in Firebase Console -> Authentication -> Sign-in method (chatapp-cad47).';
+      } else if (code === 'auth/popup-blocked') {
+        status.textContent = 'Sign-in popup was blocked by your browser. Allow popups for this page and try again.';
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        status.textContent = 'Sign-in popup was closed before completing. Click Continue to try again.';
       } else if (code === 'auth/account-exists-with-different-credential') {
-        status.textContent = 'Sign in to JobFill BD with the method you used to create your account.';
+        status.textContent = 'An account already exists with the same email using a different sign-in method. Sign in with that method first, then link Facebook/Google inside JobFill BD.';
       } else {
         status.textContent = code ? `Sign-in could not be completed (${code}). Try again.` : 'Reopen sign-in from JobFill BD and try again.';
       }

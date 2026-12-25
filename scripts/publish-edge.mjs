@@ -11,7 +11,7 @@
  * Target Product Identity:
  *   Product ID: eb526695-67c1-4f54-ada8-63d13302630a
  *   Store ID:   0RDCK9KG03MN
- *   CRX ID:     codkdflmgahpbdhadkblabeihgknjnda
+ *   CRX ID:     codkfdlmgahpbdhadkblabeihgkjnjda
  */
 
 import fs from 'fs';
@@ -63,7 +63,7 @@ async function main() {
   console.log('================================================================');
   console.log(`Product ID: ${PRODUCT_ID}`);
   console.log(`Store ID:   0RDCK9KG03MN`);
-  console.log(`CRX ID:     codkdflmgahpbdhadkblabeihgknjnda`);
+  console.log(`CRX ID:     codkfdlmgahpbdhadkblabeihgkjnjda`);
 
   // 1. Locate Target ZIP Package
   let zipPath = customZipArg

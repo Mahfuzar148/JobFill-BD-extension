@@ -54,7 +54,7 @@ export const PersonalProfileSchema = z.object({
     email: z.string().email('Invalid email address').or(z.literal('')),
   }),
   quota: z.string().default(''),
-  departmentalStatus: z.string().default('No'),
+  departmentalStatus: z.string().default('Not Applicable'),
 });
 
 export type PersonalProfile = z.infer<typeof PersonalProfileSchema>;
@@ -85,6 +85,7 @@ export type AddressProfile = z.infer<typeof AddressProfileSchema>;
 export const SecondaryEducationSchema = z.object({
   examination: z.string().default(''),
   board: z.string().default(''),
+  institution: z.string().optional().default(''),
   roll: z.string().default(''),
   registration: z.string().default(''),
   group: z.string().default(''),
@@ -92,6 +93,7 @@ export const SecondaryEducationSchema = z.object({
   gpa: z.string().default(''),
   gpaScale: z.string().default('5.0'),
   passingYear: z.string().default(''),
+  resultPublishDate: z.string().optional().default(''),
 });
 
 export const HigherEducationSchema = z.object({
@@ -103,6 +105,7 @@ export const HigherEducationSchema = z.object({
   gpaScale: z.string().default('4.0'),
   passingYear: z.string().default(''),
   courseDuration: z.string().default(''),
+  resultPublishDate: z.string().optional().default(''),
 });
 
 export const CandidateDegreeItemSchema = z.object({
@@ -294,6 +297,16 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
     case 'candidate.fullName.en':
     case 'applicant.fullName.english':
       return profile.personal.fullName.english;
+    case 'applicant.firstName':
+    case 'candidate.firstName': {
+      const parts = (profile.personal.fullName.english || '').trim().split(/\s+/).filter(Boolean);
+      return parts.length <= 1 ? (parts[0] || '') : parts.slice(0, -1).join(' ');
+    }
+    case 'applicant.lastName':
+    case 'candidate.lastName': {
+      const parts = (profile.personal.fullName.english || '').trim().split(/\s+/).filter(Boolean);
+      return parts.length <= 1 ? '' : parts[parts.length - 1];
+    }
     case 'candidate.fullName.bangla':
     case 'candidate.fullName.bn':
     case 'applicant.fullName.bangla':
@@ -362,6 +375,11 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
     case 'applicant.nid':
     case 'identities.nationalId':
       return profile.personal.identities.nationalId;
+    case 'identity.nationalIdOrBirthReg': {
+      const nid = (profile.personal.identities.nationalId || '').trim();
+      if (nid) return nid;
+      return (profile.personal.identities.birthRegistration || '').trim();
+    }
     case 'candidate.nationalId.hasNid':
     case 'identity.hasNid':
     case 'applicant.hasNid': {
@@ -431,6 +449,7 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
     case 'employment.departmentalCandidate':
     case 'employment.currentStatus':
     case 'applicant.departmentalStatus':
+    case 'personal.departmental_status':
       return profile.personal.departmentalStatus;
 
     // Present Address
@@ -452,6 +471,13 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.address.present.postOffice;
     case 'address.present.postCode':
       return profile.address.present.postCode;
+    case 'address.present.full': {
+      const a = profile.address.present;
+      return [a.flat, a.house, a.road, a.village, a.postOffice, a.upazila, a.district, a.postCode]
+        .map((v) => (v || '').trim())
+        .filter(Boolean)
+        .join(', ');
+    }
 
     // Permanent Address
     case 'address.permanent.careOf':
@@ -472,6 +498,16 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.address.permanent.postOffice;
     case 'address.permanent.postCode':
       return profile.address.permanent.postCode;
+    case 'address.permanent.full': {
+      const perm = profile.address.permanent;
+      const hasPerm = [perm.flat, perm.house, perm.road, perm.village, perm.postOffice, perm.upazila, perm.district, perm.postCode]
+        .some((v) => Boolean((v || '').trim()));
+      const a = hasPerm || !profile.address.sameAsPresent ? perm : profile.address.present;
+      return [a.flat, a.house, a.road, a.village, a.postOffice, a.upazila, a.district, a.postCode]
+        .map((v) => (v || '').trim())
+        .filter(Boolean)
+        .join(', ');
+    }
     case 'address.sameAsPresent': {
       if (!profile.address.sameAsPresent) return 'false';
       const p = profile.address.present;
@@ -496,6 +532,9 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.ssc.examination;
     case 'education.ssc.board':
       return profile.education.ssc.board;
+    case 'education.ssc.institution':
+    case 'education.ssc.school':
+      return profile.education.ssc.institution || '';
     case 'education.ssc.roll':
     case 'education.ssc.rollNumber':
       return profile.education.ssc.roll;
@@ -517,6 +556,8 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.ssc.gpaScale || '5.0';
     case 'education.ssc.passingYear':
       return profile.education.ssc.passingYear;
+    case 'education.ssc.resultPublishDate':
+      return profile.education.ssc.resultPublishDate || '';
 
     // HSC
     case 'education.hsc.examination':
@@ -525,6 +566,9 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.hsc.examination;
     case 'education.hsc.board':
       return profile.education.hsc.board;
+    case 'education.hsc.institution':
+    case 'education.hsc.college':
+      return profile.education.hsc.institution || '';
     case 'education.hsc.roll':
     case 'education.hsc.rollNumber':
       return profile.education.hsc.roll;
@@ -546,6 +590,8 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.hsc.gpaScale || '5.0';
     case 'education.hsc.passingYear':
       return profile.education.hsc.passingYear;
+    case 'education.hsc.resultPublishDate':
+      return profile.education.hsc.resultPublishDate || '';
 
     // Graduation
     case 'education.graduation.degree':
@@ -574,6 +620,8 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.graduation?.passingYear || '';
     case 'education.graduation.courseDuration':
       return profile.education.graduation?.courseDuration || '';
+    case 'education.graduation.resultPublishDate':
+      return profile.education.graduation?.resultPublishDate || '';
 
     // Masters
     case 'education.masters.degree':
@@ -602,6 +650,8 @@ export function resolveCanonicalValue(profile: MasterCanonicalProfile, canonical
       return profile.education.masters?.passingYear || '';
     case 'education.masters.courseDuration':
       return profile.education.masters?.courseDuration || '';
+    case 'education.masters.resultPublishDate':
+      return profile.education.masters?.resultPublishDate || '';
 
     // Primary Job Experience
     case 'employment.experiences[0].employedOn':

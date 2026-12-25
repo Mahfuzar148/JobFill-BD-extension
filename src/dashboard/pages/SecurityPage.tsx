@@ -59,6 +59,7 @@ const FirebaseBackupPanel = firebaseBackupEnabled ? React.lazy(() => import('../
 export function CloudBackupSection(props: {
   onDataReset: () => void | Promise<void>;
   hasUnsavedChanges?: boolean;
+  onSaveBeforeBackup?: () => void | Promise<void>;
   onViewProfile?: (message?: string) => void;
 }) {
   if (!FirebaseBackupPanel) return null;
@@ -444,7 +445,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
           {firebaseBackupEnabled
-            ? 'প্রোফাইল এই ডিভাইসে থাকে। চাইলে Google বা ইমেইল দিয়ে সাইন ইন করে এনক্রিপ্টেড ব্যাকআপ চালু করুন।'
+            ? 'প্রোফাইল এই ডিভাইসে থাকে। Google, Facebook বা Gmail দিয়ে সাইন ইন করে এনক্রিপ্টেড ব্যাকআপ চালু করলে আনইনস্টল হলেও সব তথ্য ফিরে পাবেন।'
             : cloudSyncSupported
             ? 'Web Crypto AES-256-GCM লোকাল এনক্রিপ্টেড ভল্ট, এনক্রিপ্টেড ব্যাকআপ এবং ঐচ্ছিক ক্লাউড সিঙ্ক।'
             : 'Web Crypto AES-256-GCM লোকাল এনক্রিপ্টেড ভল্ট এবং লোকাল JSON ব্যাকআপ (ক্লাউড সিঙ্ক এই রিলিজে নিষ্ক্রিয়)।'}

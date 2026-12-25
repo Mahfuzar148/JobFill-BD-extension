@@ -184,14 +184,16 @@ export class DocumentFieldDetector {
    */
   private static isAccessibleFileInput(el: HTMLInputElement): boolean {
     if (el.disabled) return false;
-    const style = window.getComputedStyle(el);
+    const ownerDoc = el.ownerDocument || document;
+    const win = ownerDoc.defaultView || window;
+    const style = win.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden') {
       // Allow label-wrapped custom inputs if an enclosing label/dropzone is visible
-      const labelFor = el.id ? document.querySelector(`label[for="${safeEscape(el.id)}"]`) : null;
+      const labelFor = el.id ? ownerDoc.querySelector(`label[for="${safeEscape(el.id)}"]`) : null;
       const parentLabel = el.closest('label');
       const proxy = labelFor || parentLabel;
       if (!proxy) return false;
-      const proxyStyle = window.getComputedStyle(proxy);
+      const proxyStyle = win.getComputedStyle(proxy);
       if (proxyStyle.display === 'none' || proxyStyle.visibility === 'hidden') return false;
     }
     return true;
@@ -200,16 +202,17 @@ export class DocumentFieldDetector {
   /**
    * Extracts label, heading, nearby instruction text, and validation messages around a file input
    */
-  public static extractContext(el: HTMLInputElement): {
+  public static extractContext(el: HTMLInputElement, hostFrameEl?: HTMLIFrameElement | null): {
     label: string;
     sectionHeading: string;
     instructionText: string;
     validationMessages: string[];
     container: HTMLElement | null;
   } {
+    const ownerDoc = el.ownerDocument || document;
     let label = '';
     if (el.id) {
-      const lbl = document.querySelector(`label[for="${safeEscape(el.id)}"]`);
+      const lbl = ownerDoc.querySelector(`label[for="${safeEscape(el.id)}"]`);
       if (lbl) label = (lbl.textContent || '').trim();
     }
     if (!label) {
@@ -219,14 +222,16 @@ export class DocumentFieldDetector {
     const ariaLabel = (el.getAttribute('aria-label') || '').trim();
     const title = (el.getAttribute('title') || '').trim();
 
-    // Check table row or form-group container
+    // Check table row or form-group container (inside element's own doc)
     const td = el.closest('td');
     if (td && !label) {
       let prev = td.previousElementSibling;
       while (prev && !/[a-zA-Z0-9\u0980-\u09FF]/.test(prev.textContent || '')) {
         prev = prev.previousElementSibling;
       }
-      if (prev) label = (prev.textContent || '').trim();
+      if (prev && !prev.querySelector('input[type="file"]')) {
+        label = (prev.textContent || '').trim();
+      }
     }
 
     const rowContainer = el.closest('tr, .form-group, .upload-box, .doc-row, .field-row, fieldset, .card') as HTMLElement | null;
@@ -236,10 +241,34 @@ export class DocumentFieldDetector {
     }
     if (!label) label = ariaLabel || title;
 
+    // If located inside a same-origin iframe, also inspect the host <iframe> wrapper cell in parent document (e.g. BB Photo/Signature)
+    let hostInstructionText = '';
+    if (hostFrameEl) {
+      const hostTd = hostFrameEl.closest('td');
+      if (hostTd) {
+        let hostPrev = hostTd.previousElementSibling;
+        while (hostPrev && !/[a-zA-Z0-9\u0980-\u09FF]/.test(hostPrev.textContent || '')) {
+          hostPrev = hostPrev.previousElementSibling;
+        }
+        if (hostPrev) {
+          const prevText = (hostPrev.textContent || '').replace(/\s+/g, ' ').trim();
+          hostInstructionText = `${hostInstructionText} ${prevText}`.trim();
+          if (!label) {
+            const firstToken = prevText.split(/->|size|dimension|file format/i)[0]?.trim();
+            if (firstToken) label = firstToken;
+          }
+        }
+        const hostTdText = (hostTd.textContent || '').replace(/\s+/g, ' ').trim();
+        if (hostTdText) hostInstructionText = `${hostInstructionText} ${hostTdText}`.trim();
+      }
+      const frameMeta = [hostFrameEl.name, hostFrameEl.id, hostFrameEl.getAttribute('src')].filter(Boolean).join(' ');
+      if (frameMeta) hostInstructionText = `${hostInstructionText} ${frameMeta}`.trim();
+    }
+
     // Walk up for section heading
     let sectionHeading = '';
     let curr: HTMLElement | null = el.parentElement;
-    for (let d = 0; d < 7 && curr && curr !== document.body; d++) {
+    for (let d = 0; d < 7 && curr && curr !== ownerDoc.body; d++) {
       const prevSib = curr.previousElementSibling;
       if (prevSib && prevSib.matches('legend, .edu-header, .form-header-bar, .section-title, h1, h2, h3, h4, h5')) {
         sectionHeading = (prevSib.textContent || '').trim();
@@ -266,7 +295,7 @@ export class DocumentFieldDetector {
       if (td && td.nextElementSibling && !td.nextElementSibling.querySelector('input[type="file"]')) {
         combined = `${combined} ${(td.nextElementSibling.textContent || '').replace(/\s+/g, ' ').trim()}`.trim();
       }
-      instructionText = [combined, title, el.getAttribute('data-hint') || ''].filter(Boolean).join(' ').trim();
+      instructionText = [combined, hostInstructionText, title, el.getAttribute('data-hint') || ''].filter(Boolean).join(' ').trim();
 
       const msgScope = rowContainer || container;
       const errEls = msgScope.querySelectorAll('.error, .invalid-feedback, .text-danger, .validation-msg, [id*="error" i]');
@@ -276,8 +305,8 @@ export class DocumentFieldDetector {
           if (t) validationMessages.push(t);
         }
       });
-    } else if (title) {
-      instructionText = title;
+    } else {
+      instructionText = [hostInstructionText, title].filter(Boolean).join(' ').trim();
     }
 
     return {
@@ -353,6 +382,7 @@ export class DocumentFieldDetector {
     const formatPatterns: Array<{ regex: RegExp; mime: string; ext: string }> = [
       { regex: /\bjpg\b|\bjpeg\b/i, mime: 'image/jpeg', ext: 'jpg' },
       { regex: /\bpng\b/i, mime: 'image/png', ext: 'png' },
+      { regex: /\bgif\b/i, mime: 'image/gif', ext: 'gif' },
       { regex: /\bpdf\b/i, mime: 'application/pdf', ext: 'pdf' },
     ];
     for (const fp of formatPatterns) {
@@ -403,7 +433,7 @@ export class DocumentFieldDetector {
       maxSizeBytes = Math.round(parseFloat(dataMaxKb) * 1024);
     } else {
       const maxMatch = textLower.match(
-        /(?:max(?:imum)?(?:\s+file)?(?:\s+size)?|not\s+more\s+than|up\s*to|<=|within|সর্বোচ্চ|অনধিক)\s*[:=-]?\s*(\d+(?:\.\d+)?)\s*(kb|mb|kilobytes?|megabytes?|কিলোবাইট|মেগাবাইট)/i
+        /(?:max(?:imum)?(?:\s+file)?(?:\s+size)?|not\s+more\s+than|not\s+exceed|up\s*to|<=|within|সর্বোচ্চ|অনধিক)\s*[:=-]?\s*(\d+(?:\.\d+)?)\s*(kb|mb|kilobytes?|megabytes?|কিলোবাইট|মেগাবাইট)/i
       ) || textLower.match(/(\d+(?:\.\d+)?)\s*(kb|mb)\s*(?:max|maximum|limit|or\s+less)/i);
 
       if (maxMatch) {
@@ -507,9 +537,28 @@ export class DocumentFieldDetector {
    * Never classifies by DOM position alone.
    */
   public static scanDocumentFields(doc: Document = document): DetectedDocumentField[] {
-    const fileInputs = Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="file"]')).filter((el) =>
-      this.isAccessibleFileInput(el)
-    );
+    const fileEntries: Array<{ el: HTMLInputElement; hostFrame?: HTMLIFrameElement }> = Array.from(
+      doc.querySelectorAll<HTMLInputElement>('input[type="file"]')
+    )
+      .filter((el) => this.isAccessibleFileInput(el))
+      .map((el) => ({ el }));
+
+    // Also include accessible file inputs inside same-origin iframes (e.g. Bangladesh Bank Photo/Signature upload frames)
+    const iframes = Array.from(doc.querySelectorAll<HTMLIFrameElement>('iframe'));
+    for (const iframe of iframes) {
+      try {
+        const frameDoc = iframe.contentDocument;
+        if (!frameDoc) continue;
+        const frameInputs = Array.from(frameDoc.querySelectorAll<HTMLInputElement>('input[type="file"]')).filter(
+          (el) => this.isAccessibleFileInput(el)
+        );
+        for (const el of frameInputs) {
+          fileEntries.push({ el, hostFrame: iframe });
+        }
+      } catch {
+        // Ignore cross-origin iframes safely
+      }
+    }
 
     const adapter = resolveSiteAdapter(typeof window !== 'undefined' ? window.location.href : '', doc);
     const allRules: DocumentFieldMappingRule[] = [
@@ -520,9 +569,10 @@ export class DocumentFieldDetector {
     const results: DetectedDocumentField[] = [];
     const seenTypes = new Map<string, number>();
 
-    fileInputs.forEach((el, idx) => {
-      const selector = this.computeSelector(el, idx);
-      const { label, sectionHeading, instructionText, validationMessages, container } = this.extractContext(el);
+    fileEntries.forEach(({ el, hostFrame }, idx) => {
+      const baseSelector = this.computeSelector(el, idx);
+      const selector = hostFrame ? `iframe >> ${baseSelector}` : baseSelector;
+      const { label, sectionHeading, instructionText, validationMessages, container } = this.extractContext(el, hostFrame);
       const requirements = this.extractRequirements(el, instructionText, validationMessages);
 
       const nameLower = (el.getAttribute('name') || '').toLowerCase();

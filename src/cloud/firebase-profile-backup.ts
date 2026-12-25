@@ -1,6 +1,7 @@
 import { doc, getDoc, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
 import { signOut } from 'firebase/auth/web-extension';
 import { IndexedDBManager, STORES } from '../database/indexeddb';
+import { MappingRepository } from '../database/mapping-repository';
 import { getAllProfiles, lockVault, normalizeLoadedProfile, saveAllProfiles, setActiveProfileId } from '../services/storage';
 import type { UserProfile } from '../types/profile';
 import { createEmptyProfile } from '../types/defaults';
@@ -33,12 +34,96 @@ export interface FirebaseBackupStatus {
   problem?: 'conflict' | 'locked' | 'retry' | 'size';
 }
 
+export interface CloudAppData {
+  bookmarks?: Array<Record<string, unknown>>;
+  applications?: Array<Record<string, unknown>>;
+  mappings?: Array<Record<string, unknown>>;
+}
+
 function keyRequest<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return IndexedDBManager.executeTransaction(STORES.VAULT_STORE, mode, (store) => new Promise((resolve, reject) => {
     const request = operation(store);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   }));
+}
+
+async function readStoreRecords(storeName: string): Promise<Array<Record<string, unknown>>> {
+  try {
+    const rows = await IndexedDBManager.executeTransaction<unknown>(storeName, 'readonly', (store) => new Promise((resolve, reject) => {
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }));
+    return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function readOptionalAppData(): Promise<CloudAppData | undefined> {
+  const [bookmarks, applications] = await Promise.all([
+    readStoreRecords(STORES.BOOKMARKS),
+    readStoreRecords(STORES.APPLICATIONS),
+  ]);
+  let mappings: Array<Record<string, unknown>> = [];
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const res = await chrome.storage.local.get('jobfill_adaptive_mapping_memory');
+      if (Array.isArray(res?.jobfill_adaptive_mapping_memory)) {
+        mappings = res.jobfill_adaptive_mapping_memory;
+      }
+    }
+  } catch {
+    mappings = [];
+  }
+  if (!bookmarks.length && !applications.length && !mappings.length) return undefined;
+  return {
+    ...(bookmarks.length ? { bookmarks } : {}),
+    ...(applications.length ? { applications } : {}),
+    ...(mappings.length ? { mappings } : {}),
+  };
+}
+
+async function restoreOptionalAppData(appData?: CloudAppData): Promise<void> {
+  if (!appData || typeof appData !== 'object') return;
+  const mergeStore = async (storeName: string, keyField: string, incoming?: Array<Record<string, unknown>>) => {
+    if (!Array.isArray(incoming) || !incoming.length) return;
+    try {
+      const existing = await readStoreRecords(storeName);
+      const byKey = new Map(existing.map((item) => [String(item[keyField] ?? ''), item]));
+      const toWrite: Array<Record<string, unknown>> = [];
+      for (const item of incoming) {
+        if (!item || typeof item !== 'object') continue;
+        const key = String(item[keyField] ?? '');
+        if (!key) continue;
+        const prior = byKey.get(key);
+        const priorTs = Number(prior?.updatedAt ?? prior?.savedAt ?? 0);
+        const nextTs = Number(item.updatedAt ?? item.savedAt ?? 0);
+        if (!prior || nextTs > priorTs) {
+          toWrite.push(item);
+        }
+      }
+      if (!toWrite.length) return;
+      await IndexedDBManager.executeTransaction(storeName, 'readwrite', (store) => new Promise<void>((resolve, reject) => {
+        for (const item of toWrite) store.put(item);
+        const tx = store.transaction;
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      }));
+    } catch {
+      // Non-fatal: profile restore remains intact even if optional hub stores are unavailable.
+    }
+  };
+  await mergeStore(STORES.BOOKMARKS, 'jobId', appData.bookmarks);
+  await mergeStore(STORES.APPLICATIONS, 'jobId', appData.applications);
+  if (Array.isArray(appData.mappings) && appData.mappings.length) {
+    try {
+      await MappingRepository.importMappings(appData.mappings as never[]);
+    } catch {
+      // Ignore mapping restore failure cleanly.
+    }
+  }
 }
 
 function backupDocument(uid: string) {
@@ -68,14 +153,14 @@ function parseBackup(value: unknown) {
   return { revision: backup.revision, encrypted, fileSet: backup.fileSet };
 }
 
-function parseProfiles(plaintext: string, pointer?: FilePointer): { profiles: UserProfile[]; files?: FileManifest } {
-  const { profiles, files } = JSON.parse(plaintext);
+function parseProfiles(plaintext: string, pointer?: FilePointer): { profiles: UserProfile[]; files?: FileManifest; appData?: CloudAppData } {
+  const { profiles, files, appData } = JSON.parse(plaintext);
   if (files?.id !== pointer?.id || files?.count !== pointer?.count) throw new Error('File backup reference mismatch.');
   if (!Array.isArray(profiles) || !profiles.length || profiles.some((profile) =>
     !profile || typeof profile.id !== 'string' || typeof profile.profileName !== 'string' ||
     !profile.personal || !profile.address || !profile.ssc) ||
     new Set(profiles.map((profile: UserProfile) => profile.id)).size !== profiles.length) throw new Error('The cloud backup has invalid profile records.');
-  return { profiles: profiles.map(normalizeLoadedProfile), files };
+  return { profiles: profiles.map(normalizeLoadedProfile), files, appData };
 }
 
 function profileWithoutDocuments(profile: UserProfile): UserProfile {
@@ -102,10 +187,20 @@ async function writeBackup(local: LocalBackupKey, changeId: string, revision = c
   confirmAccount(local.uid);
   const profiles = (await getAllProfiles()).map(profileWithoutDocuments);
   const files = includeFiles ? await stageFiles(local.uid, local.key, profiles, local.files) : undefined;
+  const appData = await readOptionalAppData();
   const staged = files && files.id !== local.files?.id;
   const ref = backupDocument(local.uid);
   try {
-    const encrypted = await encryptDataWithKey(JSON.stringify({ profiles, files }), local.key, local.salt, iterations);
+    let encrypted = await encryptDataWithKey(
+      JSON.stringify(appData ? { profiles, files, appData } : { profiles, files }),
+      local.key,
+      local.salt,
+      iterations
+    );
+    if (encrypted.ciphertextHex.length > maxCiphertextLength && appData) {
+      // Prioritize core applicant profiles and encrypted files if optional tracker/bookmarks push size over limit.
+      encrypted = await encryptDataWithKey(JSON.stringify({ profiles, files }), local.key, local.salt, iterations);
+    }
     if (encrypted.ciphertextHex.length > maxCiphertextLength) throw new Error('FIREBASE_BACKUP_TOO_LARGE');
     await runTransaction(firebaseFirestore, async (tx) => {
       confirmAccount(local.uid);
@@ -173,6 +268,7 @@ export function enableFirebaseProfileBackup(passphrase: string, includeFiles = f
       }
       confirmAccount(user.uid);
       await saveAllProfiles(merged);
+      await restoreOptionalAppData(decoded.appData);
       if (onlyLocalDefault) {
         const firstProfile = cloudProfiles.find((profile) => !isUntouchedDefaultProfile(profile)) ?? cloudProfiles[0];
         await setActiveProfileId(firstProfile.id);
@@ -288,4 +384,10 @@ export async function signOutOfProfileBackup() {
   await stopFirebaseProfileBackup();
   await signOut(firebaseAuth);
   lockVault();
+}
+
+/** Trigger an immediate incremental cloud sync if automatic backup is active. */
+export async function syncFirebaseBackupNow() {
+  await chrome.storage.local.set({ [firebaseProfileChangedKey]: crypto.randomUUID() });
+  await flushFirebaseProfileBackup();
 }
